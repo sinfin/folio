@@ -5,6 +5,7 @@ module Folio::Users::DeviseControllerBase
   include Folio::Devise::CrossdomainController
 
   included do
+    prepend_before_action :reject_non_hash_user_param
     before_action :add_auth_site_id_to_params
     rescue_from "Folio::Devise::EmailLogin::Pending", with: :render_email_login_pending
     rescue_from "Folio::Devise::EmailLogin::Throttled", with: :render_email_login_throttled
@@ -107,6 +108,12 @@ module Folio::Users::DeviseControllerBase
       else
         redirect_to main_app.new_user_session_path, alert: I18n.t("folio.users.email_login.invalid")
       end
+    end
+
+    # Devise and these controllers read `params[:user][...]`, which fails with a 500 for `user=foo`.
+    # Reads `request.params`, as calling `params` here would memoize them before `auth_site_id` is added.
+    def reject_non_hash_user_param
+      head :bad_request if request.params.key?("user") && !request.params["user"].is_a?(Hash)
     end
 
     def add_auth_site_id_to_params
