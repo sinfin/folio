@@ -66,7 +66,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- **Console file tags**: Place Save beside the tags field so an open suggestion list cannot cover it.
+- **Console select fields**: Dismiss suggestions when clicking outside or moving focus away, and keep the list closed after Escape while suggestions finish loading.
 
 - **S3 upload replacing a file**: `Folio::Api::S3Controller#after` replaces the file given by `existing_id` only when the current user can `:update` that file. Anyone allowed to upload (including the public with `folio_direct_s3_upload_allow_public`) could previously overwrite any file by id. Host apps that scope `Folio::Current.ability` for their own uploaders must apply that ability to `after` too.
 
