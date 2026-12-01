@@ -33,6 +33,19 @@ class Folio::GenerateMissingThumbWebpJobTest < ActiveJob::TestCase
     assert image.reload.thumbnail_sizes[SIZE][:private]
   end
 
+  test "stores session attachment webp privately under its path" do
+    attachment = create(:folio_session_attachment_image)
+    generate_thumbnail_without_webp(attachment)
+
+    write_options = capture_datastore_write_options do
+      Folio::GenerateMissingThumbWebpJob.perform_now(attachment.reload)
+    end
+
+    assert_equal [{ headers: { "x-amz-acl" => "private" },
+                    path: "session_attachments/#{attachment.hash_id}/100x100Hc/test.webp" }],
+                 write_options
+  end
+
   test "stores webp next to its thumbnail when thumbnail data has no gravity" do
     image = create(:folio_file_image, default_gravity: "north")
     path_base = "custom/#{SecureRandom.hex(8)}"
