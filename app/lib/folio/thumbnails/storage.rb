@@ -9,11 +9,26 @@
 #   recorded in thumbnail data and never passed to the datastore
 # - any other key (e.g. `headers`) - passed to the Dragonfly datastore `write`
 class Folio::Thumbnails::Storage
+  GRAVITIES = {
+    "east" => "e",
+    "north" => "n",
+    "south" => "s",
+    "west" => "w",
+  }.freeze
+
+  # Crop gravity appended to cropped ("#") sizes when generating thumbnails
+  def self.default_gravity(image:, size:)
+    return unless size.end_with?("#")
+
+    GRAVITIES.fetch(image.try(:default_gravity), "c")
+  end
+
   # `size` is the thumbnail_sizes key (e.g. "100x100#"), `gravity` the crop
-  # gravity appended to it when generating ("c", "n", ...), if any
+  # gravity appended to it when generating ("c", "n", ...). Thumbnail data
+  # stored without gravity falls back to the image's current default gravity.
   def initialize(image:, size:, gravity: nil)
     @image = image
-    @size = "#{size}#{gravity}"
+    @size = "#{size}#{gravity || self.class.default_gravity(image:, size:)}"
   end
 
   def store(content)

@@ -72,26 +72,8 @@ class Folio::GenerateThumbnailJob < Folio::ApplicationJob
 
   private
     def make_thumb(image, raw_size, quality, x: nil, y: nil)
-      gravity = nil
-
-      if raw_size.ends_with?("#")
-        gravity = case image.try(:default_gravity)
-                  when "east"
-                    "e"
-                  when "north"
-                    "n"
-                  when "south"
-                    "s"
-                  when "west"
-                    "w"
-                  else
-                    "c"
-        end
-
-        size = "#{raw_size}#{gravity}"
-      else
-        size = raw_size
-      end
+      gravity = Folio::Thumbnails::Storage.default_gravity(image:, size: raw_size)
+      size = "#{raw_size}#{gravity}"
 
       make_webp = true
       add_white_background = false

@@ -66,7 +66,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- **WebP thumbnail storage options**: `Folio::RegenerateThumbWebpJob` and `Folio::GenerateMissingThumbWebpJob` now honor the image's `thumbnail_store_options` like `Folio::GenerateThumbnailJob`, so their WebP variants are stored under `path_base` with the given datastore options (e.g. private ACL headers) instead of at the default datastore path without them. When the options are `private`, these jobs also mark the thumbnail data private, so its URLs are signed. All three jobs share `Folio::Thumbnails::Storage`; the `private` option is no longer passed to the datastore (the bundled S3 and file datastores ignored it).
+- **WebP thumbnail storage options**: `Folio::RegenerateThumbWebpJob` and `Folio::GenerateMissingThumbWebpJob` now honor the image's `thumbnail_store_options` like `Folio::GenerateThumbnailJob`, so their WebP variants are stored under `path_base` with the given datastore options (e.g. private ACL headers) instead of at the default datastore path without them. When the options are `private`, these jobs also mark the thumbnail data private, so its URLs are signed. WebP for thumbnail data stored without `gravity` is placed next to its thumbnail, using the image's default gravity. All three jobs share `Folio::Thumbnails::Storage`; the `private` option is no longer passed to the datastore (the bundled S3 and file datastores ignored it).
 
 - **Console select fields**: Dismiss suggestions when clicking outside or moving focus away, and keep the list closed after Escape while suggestions finish loading.
 

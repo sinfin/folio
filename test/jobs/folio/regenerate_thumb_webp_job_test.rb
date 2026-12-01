@@ -33,6 +33,20 @@ class Folio::RegenerateThumbWebpJobTest < ActiveJob::TestCase
     assert image.reload.thumbnail_sizes[SIZE][:private]
   end
 
+  test "stores webp next to its thumbnail when thumbnail data has no gravity" do
+    image = create(:folio_file_image, default_gravity: "north")
+    path_base = "custom/#{SecureRandom.hex(8)}"
+    image.define_singleton_method(:thumbnail_store_options) { { path_base: } }
+    generate_thumbnail(image)
+    image.update_column(:thumbnail_sizes, image.reload.thumbnail_sizes.transform_values { |data| data.except(:gravity) })
+
+    Folio::RegenerateThumbWebpJob.perform_now(image)
+
+    data = image.reload.thumbnail_sizes[SIZE]
+    assert_equal "#{path_base}/100x100Hn", File.dirname(data[:webp_uid])
+    assert_equal File.dirname(data[:uid]), File.dirname(data[:webp_uid])
+  end
+
   test "stores webp without options when the image has no thumbnail_store_options" do
     image = create(:folio_file_image)
     generate_thumbnail(image)
