@@ -1,8 +1,11 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require Folio::Engine.root.join("test/support/dragonfly_datastore_helper")
 
 class Folio::RegenerateThumbWebpJobTest < ActiveJob::TestCase
+  include DragonflyDatastoreHelper
+
   SIZE = "100x100#"
 
   test "stores webp under the thumbnail_store_options path_base" do
@@ -75,15 +78,5 @@ class Folio::RegenerateThumbWebpJobTest < ActiveJob::TestCase
   private
     def generate_thumbnail(image)
       Folio::GenerateThumbnailJob.perform_now(image, SIZE, Folio::Thumbnails::DEFAULT_QUALITY, force: true)
-    end
-
-    def capture_datastore_write_options(&block)
-      datastore = Dragonfly.app.datastore
-      write = datastore.method(:write)
-      write_options = []
-
-      datastore.stub(:write, ->(content, opts = {}) { write_options << opts; write.call(content, opts) }, &block)
-
-      write_options
     end
 end

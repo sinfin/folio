@@ -1,8 +1,11 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require Folio::Engine.root.join("test/support/dragonfly_datastore_helper")
 
 class Folio::GenerateThumbnailJobTest < ActiveJob::TestCase
+  include DragonflyDatastoreHelper
+
   test "thumb" do
     image = create(:folio_file_image, additional_data: { "generate_thumbnails_in_test" => true })
 
@@ -43,11 +46,8 @@ class Folio::GenerateThumbnailJobTest < ActiveJob::TestCase
 
   test "stores session attachment thumbnail and webp privately under its path" do
     attachment = create(:folio_session_attachment_image)
-    write_options = []
-    datastore = Dragonfly.app.datastore
-    write = datastore.method(:write)
 
-    datastore.stub(:write, ->(content, opts = {}) { write_options << opts; write.call(content, opts) }) do
+    write_options = capture_datastore_write_options do
       Folio::GenerateThumbnailJob.perform_now(attachment, "100x100#", Folio::Thumbnails::DEFAULT_QUALITY, force: true)
     end
 
