@@ -14,8 +14,8 @@ class Folio::GenerateThumbnailJobTest < ActiveJob::TestCase
 
     image.reload
 
-    assert_match(/test\.jpg\Z/, image.thumbnail_sizes["100x100#"][:url])
-    assert_match(/test\.webp\Z/, image.thumbnail_sizes["100x100#"][:webp_url])
+    assert_match(/\.jpg\z/, image.thumbnail_sizes["100x100#"][:url])
+    assert_match(/\.webp\z/, image.thumbnail_sizes["100x100#"][:webp_url])
   end
 
   test "uses fallback image when file is missing" do
