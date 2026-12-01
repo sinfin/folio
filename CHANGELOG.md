@@ -66,6 +66,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- **WebP thumbnail storage options**: `Folio::RegenerateThumbWebpJob` and `Folio::GenerateMissingThumbWebpJob` now honor the image's `thumbnail_store_options` like `Folio::GenerateThumbnailJob`, so their WebP variants are stored under `path_base` with the given datastore options (e.g. private ACL headers) instead of at the default datastore path without them. When the options are `private`, these jobs also mark the thumbnail data private, so its URLs are signed. All three jobs share `Folio::Thumbnails::Storage`; the `private` option is no longer passed to the datastore (the bundled S3 and file datastores ignored it).
+
 - **Console select fields**: Dismiss suggestions when clicking outside or moving focus away, and keep the list closed after Escape while suggestions finish loading.
 
 - **S3 upload replacing a file**: `Folio::Api::S3Controller#after` replaces the file given by `existing_id` only when the current user can `:update` that file. Anyone allowed to upload (including the public with `folio_direct_s3_upload_allow_public`) could previously overwrite any file by id. Host apps that scope `Folio::Current.ability` for their own uploaders must apply that ability to `after` too.

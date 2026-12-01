@@ -201,17 +201,8 @@ class Folio::GenerateThumbnailJob < Folio::ApplicationJob
         end
       end
 
-      if opts = image.try(:thumbnail_store_options)
-        if path_base = opts.delete(:path_base)
-          opts[:path] = "#{path_base}/#{size_for_s3_path(size)}/#{thumbnail.name}"
-        end
-
-        uid = thumbnail.store(opts)
-        is_private = !!opts[:private]
-      else
-        uid = thumbnail.store
-        is_private = false
-      end
+      storage = Folio::Thumbnails::Storage.new(image:, size: raw_size, gravity:)
+      uid = storage.store(thumbnail)
 
       # fix dragonfly content mime type after converting
       # otherwise image_properties (width/height) break
@@ -227,29 +218,12 @@ class Folio::GenerateThumbnailJob < Folio::ApplicationJob
         quality:,
         x:,
         y:,
-        private: is_private,
+        private: storage.private?,
         gravity:,
       }
 
       if make_webp
-        webp = thumbnail.convert_to_webp
-        webp.name = Pathname(webp.name).sub_ext(".webp").to_s
-
-        if opts = image.try(:thumbnail_store_options)
-          if path_base = opts.delete(:path_base)
-            opts[:path] = "#{path_base}/#{size_for_s3_path(size)}/#{webp.name}"
-          end
-
-          webp_uid = webp.store(opts)
-        else
-          webp_uid = webp.store
-        end
-
-        base.merge(
-          webp_uid:,
-          webp_url: Folio::S3.url_rewrite(Dragonfly.app.datastore.url_for(webp_uid)),
-          webp_signature: webp.signature,
-        )
+        base.merge(storage.store_webp(thumbnail))
       else
         base
       end
@@ -379,12 +353,5 @@ class Folio::GenerateThumbnailJob < Folio::ApplicationJob
       thumbnail.meta["mime_type"] = "image/png"
       thumbnail.meta["fallback_image"] = true
       thumbnail
-    end
-
-    def size_for_s3_path(size)
-      size.tr("#", "H")
-          .gsub(">", "GT")
-          .gsub("<", "LT")
-          .gsub(/\W/, "")
     end
 end

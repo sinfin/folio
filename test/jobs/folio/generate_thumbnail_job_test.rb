@@ -41,6 +41,25 @@ class Folio::GenerateThumbnailJobTest < ActiveJob::TestCase
     assert_not_nil image.thumbnail_sizes["100x100#"][:url]
   end
 
+  test "stores session attachment thumbnail and webp privately under its path" do
+    attachment = create(:folio_session_attachment_image)
+    write_options = []
+    datastore = Dragonfly.app.datastore
+    write = datastore.method(:write)
+
+    datastore.stub(:write, ->(content, opts = {}) { write_options << opts; write.call(content, opts) }) do
+      Folio::GenerateThumbnailJob.perform_now(attachment, "100x100#", Folio::Thumbnails::DEFAULT_QUALITY, force: true)
+    end
+
+    path = "session_attachments/#{attachment.hash_id}/100x100Hc"
+    private_headers = { "x-amz-acl" => "private" }
+
+    assert_equal [{ headers: private_headers, path: "#{path}/test.jpg" },
+                  { headers: private_headers, path: "#{path}/test.webp" }],
+                 write_options
+    assert attachment.reload.thumbnail_sizes["100x100#"]["private"]
+  end
+
   test "broadcasts the generated size and crop coordinates" do
     image = create(:folio_file_image, additional_data: { "generate_thumbnails_in_test" => true })
     messages = []
