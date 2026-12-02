@@ -38,15 +38,9 @@ class Folio::RegenerateThumbWebpJob < Folio::ApplicationJob
   private
     def add_webp_thumb(image, size, data)
       thumbnail = Dragonfly.app.fetch(data[:uid])
+      storage = Folio::Thumbnails::Storage.new(image:, size:, gravity: data[:gravity])
 
-      webp = thumbnail.convert_to_webp
-      webp.name = Pathname(webp.name || "webp").sub_ext(".webp").to_s
-      webp_uid = webp.store
-
-      data.merge(
-        webp_uid:,
-        webp_url: Folio::S3.url_rewrite(Dragonfly.app.datastore.url_for(webp_uid)),
-        webp_signature: webp.signature,
-      )
+      # signed URLs work for public files too, so a private WebP must not leave the thumbnail public
+      data.merge(storage.store_webp(thumbnail), private: data[:private] || storage.private?)
     end
 end

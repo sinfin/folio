@@ -1,8 +1,11 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require Folio::Engine.root.join("test/support/dragonfly_datastore_helper")
 
 class Folio::GenerateThumbnailJobTest < ActiveJob::TestCase
+  include DragonflyDatastoreHelper
+
   test "thumb" do
     image = create(:folio_file_image, additional_data: { "generate_thumbnails_in_test" => true })
 
@@ -14,8 +17,8 @@ class Folio::GenerateThumbnailJobTest < ActiveJob::TestCase
 
     image.reload
 
-    assert_match(/test(?:_[^\/]+)?\.jpg\z/, image.thumbnail_sizes["100x100#"][:url])
-    assert_match(/test(?:_[^\/]+)?\.webp\z/, image.thumbnail_sizes["100x100#"][:webp_url])
+    assert_match(/\.jpg\z/, image.thumbnail_sizes["100x100#"][:url])
+    assert_match(/\.webp\z/, image.thumbnail_sizes["100x100#"][:webp_url])
   end
 
   test "does not enqueue file after save job when storing generated thumbnail" do
@@ -57,5 +60,43 @@ class Folio::GenerateThumbnailJobTest < ActiveJob::TestCase
     assert_not_nil image.thumbnail_sizes["100x100#"]
     assert_not_nil image.thumbnail_sizes["100x100#"][:uid]
     assert_not_nil image.thumbnail_sizes["100x100#"][:url]
+  end
+
+  test "stores session attachment thumbnail and webp privately under its path" do
+    attachment = create(:folio_session_attachment_image)
+
+    write_options = capture_datastore_write_options do
+      Folio::GenerateThumbnailJob.perform_now(attachment, "100x100#", Folio::Thumbnails::DEFAULT_QUALITY, force: true)
+    end
+
+    path = "session_attachments/#{attachment.hash_id}/100x100Hc"
+    private_headers = { "x-amz-acl" => "private" }
+
+    assert_equal [{ headers: private_headers, path: "#{path}/test.jpg" },
+                  { headers: private_headers, path: "#{path}/test.webp" }],
+                 write_options
+    assert attachment.reload.thumbnail_sizes["100x100#"]["private"]
+  end
+
+  test "broadcasts the generated size and crop coordinates" do
+    image = create(:folio_file_image, additional_data: { "generate_thumbnails_in_test" => true })
+    messages = []
+
+    MessageBus.stub(:publish, -> (_channel, message, **) { messages << JSON.parse(message) }) do
+      Folio::GenerateThumbnailJob.perform_now(image,
+                                              "100x100#",
+                                              Folio::Thumbnails::DEFAULT_QUALITY,
+                                              force: true,
+                                              x: 0.2,
+                                              y: 0.3)
+    end
+
+    message = messages.find { |item| item["type"] == "Folio::GenerateThumbnailJob" }
+
+    assert_equal image.id, message.dig("data", "id")
+    assert_equal "100x100#", message.dig("data", "size")
+    assert_equal 0.2, message.dig("data", "thumb", "x")
+    assert_equal 0.3, message.dig("data", "thumb", "y")
+    assert_predicate message.dig("data", "url"), :present?
   end
 end

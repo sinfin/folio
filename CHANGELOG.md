@@ -1,17 +1,68 @@
 # Change Log
+
 All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
 ### Added
 
-- **Console collection selects**: Add `filterable: true` for local Select2 filtering over pre-rendered collection options and grouped selects, preserving existing `remote:` autocomplete behavior.
-- **React ordered multi-select**: Support local `collection:` options, including grouped options, for ordered relation pickers that should filter without remote autocomplete.
-- **`Folio::Site.additional_strong_params`**: the full list of params permitted in the site console form (`site_params`), defaulting to `additional_params`. Override it (e.g. `super + %i[…]`) to permit fields you render yourself — e.g. in a custom `console_form_tabs` tab — without them being auto-rendered in the settings tab.
+- **Public assets**: Add opt-in `Folio::PublicAsset` records with dedicated
+  storage and Console upload, search, preview, replacement, deletion, and
+  copy-link controls. Original-file URLs remain stable across replacements and
+  require cache revalidation. Management and navigation respect
+  `folio_shared_files_between_sites`; audio/video previews preserve their origin
+  and other uploads remain sandboxed.
+- **AI suggestions in Redactor**: Support Redactor, advanced Redactor, and email
+  Redactor inputs, including synchronizing accepted HTML with the editor.
+- **AI settings and grouped fields**: Allow sites to control field/group
+  settings visibility through `ai_setting_visible?` and let group controls
+  restrict suggestions with `field_keys`.
+- **AI form snapshots**: Add the field-specific
+  `folio_ai_transform_form_snapshot(field_key:, snapshot:)` hook before context
+  sanitization.
+- **Atom insertion constraints**: Allow atom classes to opt out of new console insertion while keeping existing atoms editable. Collection fields can assign the first value not used by sibling atoms, hide sibling-used options, and stop insertion with a configured message when all allowed values are exhausted.
+- **Atom form ordered multi-select**: Allow atom classes to configure virtual JSON-backed ordered multi-select fields, including conditional field visibility and remotely loaded options.
+- **Tiptap node overlay context**: Tiptap inputs can opt into passing their current unsaved document content with node edit and save requests. The option is disabled by default.
+- **Tiptap content rendering**: `Folio::Tiptap::ContentComponent` accepts an explicit `prose_mirror_node:` while retaining the original record as rendering context.
+- **`Folio::File#used_in_published_content?`** — live check whether a file is used in at least one published piece of content (unwraps atoms to the parent record, respects owner `published?` incl. `published_at`). Intended for host apps that derive public visibility of standalone file pages from usage.
+- **Console file usage list** now shows orphaned placements (owner deleted) with the option to remove them, plus a published/unpublished badge for each usage. The usage section is expanded when deletion is blocked.
+- **`folio:files:recalculate_placement_counts`** and **`folio:files:report_videos_without_published_usage`** rake tasks.
+- **Audio processing**: Process uploaded audio into playback-ready derivatives,
+  extract metadata, waveform, and embedded artwork, and expose cacheable or
+  signed playback sources with backward-compatible fallbacks.
+- **Console private attachments**: `Folio::Console::PrivateAttachmentsFieldsComponent` accepts `title_input: false` to show filenames without editable title fields.
+- **Console form layout component**: Add `Folio::Console::Form::LayoutComponent`
+  for console forms with a header area, file picker column, and main content,
+  replacing ad hoc `col-md-auto` picker layouts in page and dummy blog forms.
+- **Input character counter**: Mask long displayed current counts automatically for numeric `character_counter` values, e.g. `150` derives a `999` display limit so `1000` and higher render as `*`. Pass `character_counter_auto_current_count_limit: false` to opt out.
+- **Console icons**: Add the `lock_open_variant` icon.
+- **Embed full-width iframes**: `Folio::Embed::BoxComponent` accepts `full_width_iframes: true` to let embedded iframes grow to the container width instead of stopping at their `width` attribute (560px for a URL-embedded YouTube video, 360px for Shorts). The default is `false`, so host apps opt in per site or per placement. The same option is accepted by `input as: :embed` and by `:embed` tiptap node attributes (where it may be a Proc resolved at render time) so console previews match the frontend.
+- **CRA video previews**: Use encoded output metadata to display vertical videos in Console players and previews.
+- **Console icons**: Add the `close_box` icon.
+- **Special characters popup**: Support inserting characters into Redactor,
+  advanced Redactor, and email Redactor inputs while synchronizing editor
+  changes back to their source textareas.
+- **Direct S3 multipart uploads**: Opt-in browser multipart uploads through
+  Uppy for files above `folio_direct_s3_multipart_upload_min_file_size`
+  (default 100 MB) when `folio_direct_s3_multipart_upload_enabled` is `true`
+  (default `false`). Single `PUT` uploads stop at the S3 5 GB object limit.
+  `Folio::UppyComponent` reads its default `max_file_size` from
+  `folio_direct_s3_upload_max_file_size` (default 5 GB). The part, complete
+  and abort endpoints accept only keys created by the current session.
 
 ### Changed
 
-- **Console private attachments**: Replace the Dropzone/S3Upload add flow with `Folio::UppyComponent`, preserving nested attachment ordering/destroy behavior and hiding move arrows in single-attachment mode.
+- **AI suggestion previews**: Render supported rich-text and list markup safely
+  and use the same sanitized HTML when accepting a suggestion.
+- **Console catalogue sorting**: Sort controls now cycle through ascending, descending, and back to the default order while preserving active filters.
+- **Console AASM email modal**: State events with `email_modal: true` now open
+  `Folio::Console::Aasm::EmailModalComponent` from the default console layout
+  instead of raising unimplemented. `cell("folio/console/aasm/email_modal")` is
+  removed; host apps that still render the cell must switch to the component.
+  See `UPGRADING.md`.
+- **AI pack configuration**: Move runtime configuration readers and provider
+  helpers onto `Folio::Ai.config`, keeping `Folio::Ai.configure` as the setup
+  API.
 
 ### Fixed
 
@@ -19,13 +70,83 @@ All notable changes to this project will be documented in this file.
 - **Console upload states**: Direct S3 uploads now expose explicit UI states for S3 upload, S3 completion, background processing, saved and failed outcomes. React file lists and thumbnails keep the temporary upload placeholder visible long enough to show saved/failed feedback, then clean it up automatically.
 - **Direct S3 upload retries**: `Folio::S3::CreateFileJob` now records successful temp S3 uploads in a short-lived cache so late `/folio/api/s3/after` retries can rebroadcast success for an already-created file instead of surfacing a misleading `File not found on S3`. Real missing temp objects now include user/session/path diagnostics in the Rails log.
 - **Embed dark-mode background**: the embed now derives its background from the page's actual color mode (`data-bs-theme`) on load instead of relying on the OS `prefers-color-scheme`. The iframe reads the embedder's theme directly (`data/embed/source/embed.js`; falls back to `prefers-color-scheme` for cross-origin embedders) — fixes the reversed background on Safari, which does not propagate the embedder's color-scheme into same-origin iframes. The `f-embed-box` wrapper and loader now also sync to the current theme on `connect` (`box_component.js`) instead of staying on the server-rendered light color until the user toggles.
+- **WebP thumbnail storage options**: `Folio::RegenerateThumbWebpJob` and `Folio::GenerateMissingThumbWebpJob` now honor the image's `thumbnail_store_options` like `Folio::GenerateThumbnailJob`, so their WebP variants are stored under `path_base` with the given datastore options (e.g. private ACL headers) instead of at the default datastore path without them. When the options are `private`, these jobs also mark the thumbnail data private, so its URLs are signed. For thumbnail data stored without `gravity`, the WebP directory uses the image's current default gravity, which matches the thumbnail's directory unless the default gravity changed since the thumbnail was generated. All three jobs share `Folio::Thumbnails::Storage`; the `private` option is no longer passed to the datastore (the bundled S3 and file datastores ignored it).
+
+- **Session attachment thumbnails after reload**: The JSON `thumbnail_sizes` column of session attachments is read with indifferent access (`Folio::Thumbnails::SizesJsonType`). Thumbnail code reads symbol keys, so after a reload `thumb` did not find stored thumbnails and queued them again, private thumbnail URLs were not signed, `Folio::DeleteThumbnailsJob` deleted nothing, and the WebP maintenance jobs skipped every size.
+
+- **Console select fields**: Dismiss suggestions when clicking outside or moving focus away, and keep the list closed after Escape while suggestions finish loading.
+
+- **S3 upload replacing a file**: `Folio::Api::S3Controller#after` replaces the file given by `existing_id` only when the current user can `:update` that file. Anyone allowed to upload (including the public with `folio_direct_s3_upload_allow_public`) could previously overwrite any file by id. Host apps that scope `Folio::Current.ability` for their own uploaders must apply that ability to `after` too.
+
+- **File usage**: Allow child records to share a published parent's license in file pickers, validation and usage counts, including publication changes. Unsupported polymorphic parents report a configuration error.
+
+- **File usage**: Count each published record once and allow file pickers to reuse files already attached to the edited record.
+
+- **Direct S3 uploads of session attachments**: `Folio::S3::CreateFileJob` no longer raises `undefined method 'author'` after saving a `Folio::SessionAttachment::Base` record. The success broadcast now serializes session attachments with the new `Folio::Console::SessionAttachmentSerializer` (`attributes.id` is the `hash_id`, which the dropzone uses to destroy the record) instead of `Folio::Console::FileSerializer`. Previously the upload was reported to the browser as failed although the record was saved.
+- **Date-time input picker selects no text**: Fast clicks on the time arrows or a double click on a day no longer select the digits or day numbers in the Tempus Dominus widget (`user-select: none` with the `-webkit-` prefix on the widget; Tempus Dominus sets it only for buttons).
+- **Date-time input keeps the picker open while the time is adjusted**: With an empty input, the first click on an hour or minute control used to count as the first picked date, so the picker closed at once and the input got the current time shifted by one step. The picker now closes by the widget action Tempus Dominus actually runs (`picker.actions.do`): picking a day, today or clear closes it (also when the picked day was already selected, but not when min/max rejected the pick, and never for a day click with `multipleDates`); the time controls (arrows, hour/minute/second grids, AM/PM) keep it open. A change made outside the widget (typed or set by code) closes it as before, when the input is cleared, gets its first date or jumps by more than an hour, except while a press on the widget is in progress (mouse or touch), so a typed value followed by an arrow click or tap keeps it open. `display.keepOpen` and `display.inline` are honoured, and `unbind` restores the wrapped action and removes the listeners.
+- A stale `file_placements_count` no longer blocks file deletion — the model destroy guard, console file detail and API destroy verify usage with a live query (`Folio::File#live_indestructible_reason`). File list views still use the cheap counter.
+- FriendlyId slug history cleanup and CRA media cleanup on file destroy are now covered by tests (both behaviors already existed).
+- **Password sign-ins are remembered**: `Folio::Users::SessionsController#create` now sets a remember cookie for every password sign-in, matching the `Folio::User#remember_me` default and OmniAuth/registration sign-ins. Devise's database strategy assigned `remember_me = false` for the missing param, so password sign-ins never got a remember cookie and only lasted until the browser closed. The default sign-in form has no `remember_me` input, so this is always-on: users stay signed in for `config.remember_for` (12 h) across browser restarts, and the 30-minute `timeout_in` idle timeout only applies once that cookie expires. To keep session-only sign-ins, override `Folio::User#remember_me` to return `false`, or render a `remember_me` checkbox in a host sign-in form (an explicit `remember_me=0` still opts out). The shared test helper `sign_out(user)` now performs the sign-out request first, so the remember cookie is forgotten like in a browser.
+- **Embed HTML rendering**: Iframes pasted as raw HTML (e.g. a copied YouTube `<iframe>` embed code) now scale down using the aspect ratio derived from their `width`/`height` attributes, instead of keeping a fixed pixel size that overflowed and got clipped in narrower containers. They still stop at their attribute width in wider containers unless `full_width_iframes: true` is passed.
+- **Multi picker fields "add embed"**: The add-embed button now resolves the multi picker and adds the row to its `f-nested-fields`, instead of taking the first `f-nested-fields` in the whole form. Previously the click silently added the embed row to an unrelated nested-fields collection whenever the form rendered another `folio_nested_fields` before the picker, so the button appeared to do nothing. The lookup falls back to the picker within the form because the source header holding the button is detached into `.f-c-tiptap-simple-form-wrap` and is then no longer a descendant of its own picker.
+- **Console form saving loader**: Use a transparent spinner and keep console loaders light-only, ignoring OS dark mode.
+- **Batch file download**: `Folio::File::BatchDownloadJob` requires `zip`
+  itself instead of relying on the host app to load rubyzip. Without it the job
+  failed with "uninitialized constant Zip" (the dummy app's test failed too). It
+  uses the `create:` keyword, which rubyzip 2.4 and 3.x both accept.
+- **Sidekiq web UI with sidekiq-cron 2**: Routes load `sidekiq/cron`, where the
+  configuration read by the sidekiq-cron 2 web extension lives. Without it the
+  cron page raised `NoMethodError` unless the host app's Gemfile loaded the gem.
+
+### Security
+
+- **rubyzip 3.x and sidekiq-cron 2.x allowed**: Folio accepts `rubyzip`
+  `>= 2.4, < 4` and `sidekiq-cron` `>= 1.10.1, < 3`, so host apps can install
+  rubyzip 3.4+ (fixes path traversal in `Zip::Entry#extract`, CVE-2026-85396)
+  and sidekiq-cron 2.4+ (fixes reflected XSS on the cron page of the Sidekiq web
+  UI, CVE-2025-67202). Folio does not force them; both are major upgrades of
+  the host app, see `UPGRADING.md`.
+
+## [7.7.2] - 2026-07-23
+
+### Added
+- **Nested fields**: `folio_nested_fields` now supports `hide_selected_value_for:` to hide values already selected in visible sibling rows. The media-source site rules form uses it for `site_id`, disables the add button when no site value remains, and newly added rules offer the next available site instead of duplicating an existing selection.
+- **Tiptap default responsive preview**: the block editor can start in the mobile (responsive) preview when the host app sets the current user's `mobile_first` console preference. The value flows from `TiptapInput` through the Stimulus controller to the editor's initial responsive-preview state; the toolbar toggle still switches back and the manual choice is not persisted. Applies only to the block editor (rich-text fields have no responsive toggle).
+- **Console collection selects**: Add `filterable: true` for local Select2 filtering over pre-rendered collection options and grouped selects, preserving existing `remote:` autocomplete behavior.
+- **React ordered multi-select**: Support virtual ID-array fields with remote autocomplete and array hidden-input serialization.
+- **React ordered multi-select**: Support local `collection:` options, including grouped options, for ordered relation pickers that should filter without remote autocomplete.
+- **React ordered multi-select**: Support configurable item limits and scalar hidden-input serialization for single-value virtual fields.
+- **Tiptap custom nodes**: Allow attributes configured with `hidden: true` to persist internal values through the console overlay without rendering visible controls.
+- **Tiptap custom-node relation pickers**: Single relations declared with `class_name:` may now specify a no-argument `scope:`. The console picker applies it to both initial suggestions and search results, allowing nodes to exclude unsupported records from a large STI base class.
+- **Tiptap custom-node overlay form fields**: Nodes may now set `form_fields_component:` to replace their overlay field layout with one host-application ViewComponent.
+- **Tiptap block editor forms**: Accept per-field input and footer options, including an explicit read-only editor state. Read-only editors disable autosave, while footer options can hide save and other modification controls.
+- **Tiptap node overlays**: Pass source editor metadata and optional caller-provided context with node edit and save requests, allowing overlay fields to be scoped to the editor that opened them.
+- **`Folio::Site.additional_strong_params`**: the full list of params permitted in the site console form (`site_params`), defaulting to `additional_params`. Override it (e.g. `super + %i[…]`) to permit fields you render yourself — e.g. in a custom `console_form_tabs` tab — without them being auto-rendered in the settings tab.
+- **Embed lazy loading**: `Folio::Embed::BoxComponent` accepts `lazy: false` to load immediately instead of waiting for intersection; the default remains `lazy: true`.
+
+
+### Changed
+- **Media-source usage constraints**: Current-site usage filtering now aggregates direct and atom placements once and batch-loads displayed file counts instead of running a usage query per file.
+- **Possible future media-source counter refactor (not included)**: A synthetic benchmark measured the set-based query on PostgreSQL 16.14 with 300,000 files and 600,000 placements. With site-specific source rules on 10% of files, all request medians across five runs stayed below 2 seconds, including a deep usable page at 1.85 seconds with 0.97 seconds of SQL. With rules on 100% of files, the usable source/site-filtered request and deep usable page reached 2.35 and 2.38 seconds, although concurrent ordinary queries remained unaffected. If production resembles the 100% case, add a `folio_file_site_published_usage_counts` table with `file_id`, `site_id`, `published_usage_count`, timestamps, foreign keys, and a unique `(file_id, site_id)` index. Backfill it from deduplicated direct and atom usage grouped by parent record and site, then keep it synchronized for placement create/destroy/move, atom parent changes, parent publish/unpublish, parent site changes, and parent destruction. A design review must decide between synchronous updates and queued updates because stale queued counts could allow over-limit publication. Filtering and file-card rendering should join/preload the persisted counter while retaining `folio_files.published_usage_count` as the global fallback; add a reconciliation task and rerun the same 300,000-file HTTP benchmark before removing the dynamic SQL path.
+- **Console private attachments**: Replace the Dropzone/S3Upload add flow with `Folio::UppyComponent`, preserving nested attachment ordering/destroy behavior and hiding move arrows in single-attachment mode.
+- **Test parallelization**: Automatic Rails test runs now use at most 8 workers and begin above 100 loaded test methods. Set `TEST_MAX_WORKERS` or `TEST_PARALLELIZATION_THRESHOLD` to change those automatic defaults; setting either to `0` delegates that setting to Rails' default, while `PARALLEL_WORKERS` remains Rails' exact override.
+- **Console image thumbnails**: Group crop thumbnails by aspect ratio with per-ratio crop editing.
+
+### Fixed
+
+- **Console sidebar**: Only highlight the most specific active sidebar link when multiple prefix matches apply, so nested console pages no longer mark parent links active too.
+- **Console ancestry position buttons**: Refresh the same ancestry catalogue after moving rows when a page renders multiple ancestry catalogues, instead of replacing the moved catalogue with the first catalogue from the refreshed page.
+- **Embed inputs**: Server validation messages now appear directly beneath the HTML/URL field, before the preview, rather than above its label.
+- **Media-source usage constraints**: Usage counts include files placed through atoms, media-source rules are authoritative in the file console, and site-specific limits remain attached to the media source instead of being copied to files.
+- **Media source site rules**: Persisted rules can now be removed and re-added for the same site in one edit without tripping uniqueness validation.
+- **Console record lookup vs numeric slugs**: The console now resolves a numeric `:id` param by primary key first, falling back to FriendlyId only for genuine (non-numeric) slugs. Previously a record whose slug happened to equal another record's id (e.g. a file uploaded as `349444.jpg` gets slug `349444`, colliding with id `349444`) hijacked the lookup, so opening/selecting/editing that id returned the wrong record. `Folio::File` slugs are now also prevented from being purely numeric, so the slug and id namespaces never overlap.
 - **Tiptap toolbar groups**: Only render custom node group dropdowns in the toolbar when the configured `node_groups` entry has `toolbar_slot`, so nodes with only `group` remain slash-menu grouped without appearing in the toolbar.
 - **Console file search by filename**: `Folio::File.by_query` now matches a raw `file_name` substring in addition to full-text search. Filenames that look like hostnames (e.g. `name.com_123456.mp4`) are stored by PostgreSQL full-text search as a single `host` lexeme, while pg_search splits the query on dots and ANDs the resulting terms — so searching the whole filename never matched. Searching by filename in the console file/video list now finds the file.
 - **Ordered multi-select**: Remote autocomplete now shows localized minimum-input guidance for short non-blank queries instead of a normal no-results state.
 - **Uppy drag-and-drop**: Only the first active uploader handles window-level file drops, preventing duplicate uploads when a page renders multiple `Folio::UppyComponent` instances.
 - **Ordered multi-select**: Handle text overflow gracefully - line clamp 2 and text-overflow: ellipsis
-- **AI current form snapshots**: Keep full atom payloads under `record_class.atom_keys` instead of only atom `data` leaves, so host apps using direct atom attributes can build prompt context from unsaved atom-backed forms.
-- **Console publishable inputs**: Treat open-ended `Folio::Publishable::Within` date ranges as restricted when the present start or end date excludes the current time, so future `published_from` values no longer render as active when `published_until` is blank.
+- **Embed loaders**: Explicitly use `border-box` sizing for loader pseudo-elements so the host page and standalone iframe retain the same spinner dimensions regardless of CSS resets.
 
 ## [7.7.1] - 2026-06-16
 
@@ -48,6 +169,8 @@ All notable changes to this project will be documented in this file.
 - **Console remote selects**: Match Select2 arrow and fade overlays to the disabled selection background so long values no longer show white patches.
 - **Input character counter**: Count exact plain-text length including repeated internal spaces and trailing spaces.
 - **Console validation box Tiptap focus**: Focus the visible Tiptap editor after scrolling to invalid Tiptap content and skip the hidden-input danger blink.
+- **AI current form snapshots**: Keep full atom payloads under `record_class.atom_keys` instead of only atom `data` leaves, so host apps using direct atom attributes can build prompt context from unsaved atom-backed forms.
+- **Console publishable inputs**: Treat open-ended `Folio::Publishable::Within` date ranges as restricted when the present start or end date excludes the current time, so future `published_from` values no longer render as active when `published_until` is blank.
 
 ## [7.7.0] - 2026-06-02
 

@@ -73,6 +73,8 @@
 //= require folio/console/modules/html_auto_format
 //= require folio/console/tagsinput/tagsinput
 
+//= require folio/console/aasm/email_modal_component
+
 //= require folio/console/ui/ajax_input_component
 //= require folio/console/ui/alert_component
 //= require folio/console/ui/boolean_toggle_component
@@ -108,6 +110,7 @@
 //= require folio/console/file_placements/multi_picker_fields_component
 //= require folio/console/files/batch/form_component
 //= require folio/console/files/batch/bar_component
+//= require folio/console/files/artwork_form_component
 //= require folio/console/files/display_toggle_component
 //= require folio/console/files/index_modal_component
 //= require folio/console/files/picker/document_component
@@ -115,6 +118,7 @@
 //= require folio/console/files/picker_component
 //= require folio/console/files/show/encoding_info_component
 //= require folio/console/files/show/thumbnails/crop_edit_component
+//= require folio/console/files/show/thumbnails/main_component
 //= require folio/console/files/show_component
 //= require folio/console/files/show_modal_component
 //= require folio/console/files/subtitle_form_component

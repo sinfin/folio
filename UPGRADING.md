@@ -1,5 +1,107 @@
 # Upgrading
 
+## Unreleased
+
+### rubyzip 3 and sidekiq-cron 2 are allowed
+
+Folio accepts `rubyzip` from 2.4 to 3.x and `sidekiq-cron` from 1.10.1 to 2.x
+and works with both the old and the new versions. Nothing changes until the
+host app updates them. The fixes of two security advisories need the new major
+versions:
+
+- rubyzip 3.4 fixes CVE-2026-85396 (path traversal in `Zip::Entry#extract`),
+- sidekiq-cron 2.4 fixes CVE-2025-67202 (reflected XSS on the cron page of the
+  Sidekiq web UI, which Folio mounts at `/sidekiq`).
+
+**When updating rubyzip to 3.x:** code that calls rubyzip directly must follow
+the [upgrade guide](https://github.com/rubyzip/rubyzip/wiki/Updating-to-version-3.x).
+For example `Zip::File::CREATE` no longer exists:
+`Zip::File.open(path, Zip::File::CREATE)` becomes
+`Zip::File.open(path, create: true)`.
+
+**When updating sidekiq-cron to 2.x:**
+
+- Settings move to `Sidekiq::Cron.configure` (`cron_schedule_file`,
+  `cron_poll_interval` and others). Version 2 ignores `cron_schedule_file` and
+  `cron_poll_interval` in `sidekiq.yml` or `Sidekiq::Options`.
+- Jobs belong to namespaces; a job without one belongs to `default`. Version 2.3
+  changed the default of `available_namespaces` to `[default_namespace]`.
+- `Sidekiq::Cron::Job#enque!` is renamed to `enqueue!`.
+- Version 2.0 stores jobs in Redis in a new format. Check the cron page of the
+  Sidekiq web UI after the deploy.
+
+Read the sidekiq-cron
+[changelog](https://github.com/sidekiq-cron/sidekiq-cron/blob/master/CHANGELOG.md)
+for 2.0 to 2.4.
+
+### Optional public assets
+
+Set `config.folio_public_assets_enabled = true` and run `bin/rails db:migrate`.
+Folio appends its engine migration paths to the host application. The feature
+is disabled by default. The migration creates the separate
+`folio_public_assets` table with a unique UUID token; public assets are
+`Folio::PublicAsset` records and are managed in their own Console section.
+They do not use the normal media library, tags, or file placements.
+
+`Folio::PublicAsset#public_url` returns the stable `/public-assets/:token` URL
+for the original file. Replacing a file keeps that URL and changes its ETag.
+Files use a dedicated S3 path under
+`<project>/<environment>/public_assets`.
+
+Console listings, permissions, and navigation respect
+`folio_shared_files_between_sites`. Shared access includes existing assets
+without changing their original site or public URL; disabling sharing restores
+site-scoped management.
+
+The public endpoint requires HTTP cache revalidation and permits cross-origin
+embedding. HTML and other non-media uploads use `sandbox allow-scripts` without
+access to the site's origin. Native audio/video previews preserve their origin
+so follow-up media requests continue to work.
+
+### Password sign-ins are remembered
+
+`POST /users/sign_in` now sets a remember cookie even though the form sends no
+`remember_me` param. Before, Devise's database strategy assigned
+`remember_me = false` for the missing param, so `Folio::User#remember_me`
+defaulting to `"1"` only applied to OmniAuth, registration and confirmation
+sign-ins. Password sign-ins were session-only and ended when the browser
+closed.
+
+Effects with the Folio defaults:
+
+- users signed in with a password stay signed in for `config.remember_for`
+  (12 hours) across browser restarts,
+- the 30-minute `config.timeout_in` idle timeout only applies once the
+  remember cookie has expired (Devise skips the timeout while a valid remember
+  cookie exists),
+- signing out forgets the remember cookie, and with
+  `folio_users_sign_out_everywhere` also invalidates it on other devices.
+
+**Action required:** none if this is the intended behaviour. To keep
+session-only password sign-ins, override `Folio::User#remember_me` to return
+`false` (optionally per role), or render a `remember_me` checkbox in a host
+sign-in form — an explicit `remember_me=0` still opts out.
+
+The shared test helper `sign_out(user)` now performs the `GET /users/sign_out`
+request before Devise's test `sign_out`, so the remember cookie is forgotten
+like in a browser. Host tests that signed in with a password and then asserted
+the user could not sign in again on the same host may have relied on the
+missing cookie.
+
+### Console AASM email modal is a ViewComponent
+
+`cell("folio/console/aasm/email_modal")` is replaced by
+`render(Folio::Console::Aasm::EmailModalComponent.new)`.
+
+The default console layout already renders the component. The cell Ruby, Slim,
+JS, and Sass under `app/cells/folio/console/aasm/email_modal*` have been
+removed.
+
+**Action required:** If a host app still calls the cell (or copies the old
+console layout with `cell("folio/console/aasm/email_modal")`), switch to the
+component. I18n keys moved from `folio.console.aasm.email_modal` to
+`folio.console.aasm.email_modal_component`.
+
 ## 7.2.* to 7.3.0
 
 ### has_folio_tiptap? Method Change

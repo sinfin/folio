@@ -55,6 +55,17 @@ VCR.configure do |config|
 
     interaction.ignore! if ai_provider_request && interaction.response.status.code.to_i >= 400
   end
+
+  # System tests: Selenium talks to chromedriver over loopback HTTP (WebDriver
+  # protocol, on whatever port the service got) and Capybara pings its own
+  # server. Blocking those requests, including the shutdown call, leaves
+  # chromedriver processes behind.
+  config.ignore_request do |request|
+    uri = URI(request.uri)
+    %w[127.0.0.1 localhost ::1].include?(uri.hostname) && uri.path.match?(%r{\A/(session|status|shutdown|__identify__)\b})
+  rescue URI::InvalidURIError
+    false
+  end
 end
 
 FactoryBot.definition_file_paths << Folio::Engine.root.join("test/factories")
@@ -73,7 +84,27 @@ class ActiveSupport::TestCase
   require Folio::Engine.root.join("test/support/method_invoking_matchers_helper")
   require Folio::Engine.root.join("test/support/metadata_test_helpers")
 
-  parallelize
+  configured_max_workers = Integer(
+    ENV.fetch("TEST_MAX_WORKERS", "8"),
+    10,
+    exception: false,
+  )
+  configured_threshold = Integer(
+    ENV.fetch("TEST_PARALLELIZATION_THRESHOLD", "100"),
+    10,
+    exception: false,
+  )
+  threshold = configured_threshold && configured_threshold >= 0 ? configured_threshold : 100
+
+  parallelize_options = {}
+  parallelize_options[:threshold] = threshold unless configured_threshold&.zero?
+
+  unless configured_max_workers&.zero?
+    max_workers = configured_max_workers&.positive? ? configured_max_workers : 8
+    parallelize_options[:workers] = [Concurrent.processor_count, max_workers].min
+  end
+
+  parallelize(**parallelize_options)
 
   include FactoryBot::Syntax::Methods
   include MethodInvokingMatchersHelper
@@ -100,21 +131,6 @@ class ActiveSupport::TestCase
     # Restore original values
     original_values.each do |key, value|
       Rails.application.config.send("#{key}=", value)
-    end
-  end
-
-  def with_ai_config(**config_overrides)
-    original_values = {}
-
-    config_overrides.each do |key, value|
-      original_values[key] = Folio::Ai.public_send(key)
-      Folio::Ai.public_send("#{key}=", value)
-    end
-
-    yield
-  ensure
-    original_values.each do |key, value|
-      Folio::Ai.public_send("#{key}=", value)
     end
   end
 
@@ -170,10 +186,14 @@ class ActionDispatch::IntegrationTest
     super
   end
 
+  # Hit the sign-out endpoint before Devise's `sign_out`: that helper logs out
+  # on the next request before the user is loaded, so `destroy` would see a
+  # signed-out session and the rememberable `before_logout` hook would never
+  # forget the remember cookie.
   def sign_out(user = nil)
-    super if user
     Folio::Current.user = nil
     get destroy_user_session_path
+    super if user
   end
 
   require Folio::Engine.root.join("test/support/create_page_singleton_helper")

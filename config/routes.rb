@@ -20,6 +20,7 @@ Folio::Engine.routes.draw do
   namespace :console do
     root to: "dashboard#index"
     resources :dashboard, only: :index
+    resources :public_assets if Rails.application.config.folio_public_assets_enabled
 
     scope constraints: Rails.application.config.folio_console_default_routes_contstraints do
       resource :ui, only: %i[show], controller: "ui" do
@@ -114,6 +115,8 @@ Folio::Engine.routes.draw do
         end
       end
 
+      resources :file_placements, only: %i[destroy]
+
       if ::Rails.application.config.folio_leads_from_component_class_name
         resources :leads, only: %i[index show edit update destroy] do
           collection { post :mass_handle }
@@ -171,6 +174,12 @@ Folio::Engine.routes.draw do
           get :modal_form
           get :value
           get :list
+        end
+
+        if Folio.pack_enabled?(:ai)
+          post "ai/text_suggestions",
+               to: "/folio/ai/console/api/text_suggestions#create",
+               as: :ai_text_suggestions
         end
 
         resources :site_user_links, only: %i[] do
@@ -278,15 +287,6 @@ Folio::Engine.routes.draw do
         get :react_select
       end
 
-      if Folio.pack_enabled?(:ai)
-        resource :ai_text_suggestions,
-                 only: [],
-                 controller: "/folio/ai/console/api/text_suggestions" do
-          post :text_suggestions
-          post :instructions
-        end
-      end
-
       resources :file_placements, only: %i[index],
                                   path: "files/:file_id/file_placements"
     end
@@ -303,6 +303,10 @@ Folio::Engine.routes.draw do
   resource :tiptap, path: "folio-tiptap", controller: :tiptap, only: [] do
     get :block_editor, path: "block-editor"
     get :rich_text_editor, path: "rich-text-editor"
+  end
+
+  if Rails.application.config.folio_public_assets_enabled
+    get "/public-assets/:token", to: "public_assets#show", as: :public_asset
   end
 
   resource :csrf, only: %i[show], controller: :csrf
@@ -322,6 +326,10 @@ Folio::Engine.routes.draw do
 
       resource :s3, only: [], controller: "s3" do
         post :before
+        post :create_multipart_upload
+        post :sign_part
+        post :complete_multipart_upload
+        post :abort_multipart_upload
         post :after
         get :file_list_file
       end
@@ -352,6 +360,10 @@ Folio::Engine.routes.draw do
   get "/sitemaps/:id.:format(.:compression)", to: "sitemaps#show"
 
   require "sidekiq/web"
+  require "sidekiq/cron/version"
+  # The web extension of sidekiq-cron 2 reads the configuration defined in sidekiq/cron. In 1.x that file also adds the
+  # scheduler to Sidekiq processes and the web extension does not need it.
+  require "sidekiq/cron" if Gem::Version.new(Sidekiq::Cron::VERSION) >= Gem::Version.new("2")
   require "sidekiq/cron/web"
 
   authenticate :user, lambda { |user| user.can_manage_sidekiq? } do

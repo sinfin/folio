@@ -1,14 +1,17 @@
 # frozen_string_literal: true
 
 class Folio::Console::Tiptap::Overlay::Form::InputComponent < Folio::Console::ApplicationComponent
-  def initialize(f:, key:, attr_config:)
+  def initialize(f:, key:, attr_config:, usage_record: nil)
     @f = f
     @key = key
     @attr_config = attr_config
+    @usage_record = usage_record
   end
 
   private
     def input
+      return @f.hidden_field(@key) if @attr_config[:hidden]
+
       case @attr_config[:type]
       when :string, :text, :integer, :url_json, :rich_text, :color
         send("render_input_#{@attr_config[:type]}")
@@ -17,6 +20,7 @@ class Folio::Console::Tiptap::Overlay::Form::InputComponent < Folio::Console::Ap
           f: @f,
           key: @key,
           attr_config: @attr_config,
+          usage_record: @usage_record,
         ))
       when :folio_attachment
         if @attr_config[:has_many]
@@ -93,7 +97,8 @@ class Folio::Console::Tiptap::Overlay::Form::InputComponent < Folio::Console::Ap
       content_tag(:div, class: "f-c-tiptap-overlay-form__react-file-picker f-c-tiptap-overlay-form__react-file-picker--#{@key}") do
         helpers.file_picker(f: @f,
                             placement_key: @attr_config[:placement_key],
-                            file_klass: @attr_config[:file_type].constantize)
+                            file_klass: @attr_config[:file_type].constantize,
+                            usage_record: @usage_record)
       end
     end
 
@@ -161,17 +166,30 @@ class Folio::Console::Tiptap::Overlay::Form::InputComponent < Folio::Console::Ap
 
       @f.input input_name,
                collection:,
-               remote: true,
+               remote: relation_select_remote_options,
                label: @f.object.class.human_attribute_name(@key),
                reflection_class_name: class_name,
                hint:
+    end
+
+    def relation_select_remote_options
+      return true if @attr_config[:scope].blank?
+
+      { scope: @attr_config[:scope] }
     end
 
     def render_embed_input
       @f.input @key,
                as: :embed,
                centered: true,
+               full_width_iframes: attr_config_value(:full_width_iframes) == true,
                hint:
+    end
+
+    # Allows attr configs to be resolved at render time, e.g. per current site.
+    def attr_config_value(key)
+      raw = @attr_config[key]
+      raw.is_a?(Proc) ? raw.call(@f.object) : raw
     end
 
     def default_value

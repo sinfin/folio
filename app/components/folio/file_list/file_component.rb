@@ -12,7 +12,8 @@ class Folio::FileList::FileComponent < Folio::ApplicationComponent
                  selectable: false,
                  batch_actions: false,
                  serialize: false,
-                 primary_action: nil)
+                 primary_action: nil,
+                 usage_record: nil)
     @file = file
     throw ArgumentError, "File is nil" if @file.nil?
     @file_klass = file_klass || file.class
@@ -24,6 +25,7 @@ class Folio::FileList::FileComponent < Folio::ApplicationComponent
     @batch_actions = batch_actions
     @primary_action = primary_action
     @serialize = serialize
+    @usage_record = usage_record
   end
 
   def data
@@ -39,6 +41,7 @@ class Folio::FileList::FileComponent < Folio::ApplicationComponent
                           destroyable: @destroyable,
                           batch_actions: @batch_actions,
                           serialized_file_json:,
+                          usage_record: @usage_record&.sgid,
                         },
                         action: @editable ? {
                           "f-file-list-file:updated": "fileUpdated",
@@ -118,7 +121,7 @@ class Folio::FileList::FileComponent < Folio::ApplicationComponent
     end
 
     if @file.class.included_modules.include?(Folio::File::HasUsageConstraints)
-      if @file.usage_limit_exceeded?
+      if usage_limit_blocks_selection?
         ary << usage_limit_exceeded_html
       end
 
@@ -139,7 +142,8 @@ class Folio::FileList::FileComponent < Folio::ApplicationComponent
 
   def usage_limit_exceeded_html
     icon_html = folio_icon(:speedometer, height: 12, class: "text-danger")
-    text_html = content_tag(:span, I18n.t("errors.messages.file_published_usage_limit_exceeded", count: @file.attribution_max_usage_count).capitalize)
+    text_html = content_tag(:span, I18n.t("errors.messages.file_published_usage_limit_exceeded",
+                                         count: @file.effective_attribution_max_usage_count).capitalize)
 
     content_tag(:span, class: "d-flex align-items-center gap-2") do
       icon_html + text_html
@@ -148,7 +152,7 @@ class Folio::FileList::FileComponent < Folio::ApplicationComponent
 
   def site_restriction_html
     icon_html = folio_icon(:form_select, height: 12, class: "text-danger")
-    text_html = content_tag(:span, @file.allowed_sites.map(&:title).join(", "))
+    text_html = content_tag(:span, @file.allowed_sites_for_usage_constraints.map(&:title).join(", "))
 
     content_tag(:span, class: "d-flex align-items-center gap-2") do
       icon_html + text_html
@@ -188,10 +192,14 @@ class Folio::FileList::FileComponent < Folio::ApplicationComponent
     return false if @file.blank?
 
     if @file.class.included_modules.include?(Folio::File::HasUsageConstraints)
-      @file.can_be_used_on_site?(Folio::Current.site) && !@file.usage_limit_exceeded?
+      @file.can_be_used_on_site?(Folio::Current.site) && !usage_limit_blocks_selection?
     else
       true
     end
+  end
+
+  def usage_limit_blocks_selection?
+    @file.usage_limit_exceeded? && !@usage_record&.reuses?(@file)
   end
 
   def primary_action_data
@@ -231,6 +239,10 @@ class Folio::FileList::FileComponent < Folio::ApplicationComponent
     else
       FILE_ICON_KEYS["default"]
     end
+  end
+
+  def audio_file_klass?
+    @file_klass.try(:human_type) == "audio"
   end
 
   def serialized_file_json

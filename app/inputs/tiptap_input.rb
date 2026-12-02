@@ -18,10 +18,14 @@ class TiptapInput < SimpleForm::Inputs::StringInput
                         new_record: safe_new_record?,
                         placement_type: safe_placement_type,
                         placement_id: safe_placement_id,
+                        usage_record: Folio::File::UsageRecord.sgid_for(@builder.object),
                         attribute_name: attribute_name.to_s,
+                        include_content_in_editor_context: options.fetch(:include_content_in_editor_context, false),
                         latest_revision_at: latest_revision_at&.iso8601,
                         has_unsaved_changes: has_unsaved_changes?,
-                        readonly: @builder.template.instance_variable_get(:@audited_audit).present?,
+                        readonly: readonly?,
+                        editor_context_json: editor_context_json,
+                        default_responsive_preview: default_responsive_preview,
                         tiptap_config_json:,
                         tiptap_content_json_structure_json: Folio::Tiptap::TIPTAP_CONTENT_JSON_STRUCTURE.to_json,
                       }.compact,
@@ -66,14 +70,30 @@ class TiptapInput < SimpleForm::Inputs::StringInput
   end
 
   private
+    def editor_context_json
+      options[:editor_context].to_json if options[:editor_context].present?
+    end
+
+    # When the current user opted into "mobile first" editing, start the editor
+    # in the responsive (mobile) preview. Returns nil when unset so the value is
+    # compacted away and the JS controller falls back to its desktop default.
+    def default_responsive_preview
+      Folio::Current.user&.console_preferences&.dig("mobile_first")
+    end
+
     def tiptap_config_json
       (@builder.object.try(:tiptap_config, attribute_name: attribute_name) || Folio::Tiptap.config).to_input_json
     end
 
     def tiptap_autosave_enabled?
+      return false if readonly?
       return false if @builder.object.respond_to?(:new_record?) && @builder.object.new_record?
 
       @builder.object.try(:tiptap_autosave_enabled?, attribute_name: attribute_name)
+    end
+
+    def readonly?
+      options[:readonly] || @builder.template.instance_variable_get(:@audited_audit).present?
     end
 
     def current_user_latest_revision

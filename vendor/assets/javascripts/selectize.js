@@ -1202,6 +1202,7 @@ var Selectize = function($input, settings) {
 		loading          : 0,
 		loadedSearches   : {},
     isDropdownClosing: false,
+    isDropdownDismissed: false,
 
 		$activeOption    : null,
 		$activeItems     : [],
@@ -1386,17 +1387,24 @@ $.extend(Selectize.prototype, {
 		});
 
 		$document.on('mousedown' + eventNS, function(e) {
-			if (self.isFocused) {
-				// prevent events on the dropdown scrollbar from causing the control to blur
-				if (e.target === self.$dropdown[0] || e.target.parentNode === self.$dropdown[0]) {
-					return false;
-				}
-				// blur on click outside
-				// do not blur if the dropdown is clicked
-				if (!self.$dropdown.has(e.target).length && e.target !== self.$control[0]) {
-					self.blur(e.target);
-				}
+			// prevent events on the dropdown scrollbar from causing the control to blur
+			if (self.isFocused && (e.target === $dropdown[0] || e.target.parentNode === $dropdown[0])) {
+				return false;
 			}
+		});
+
+		const dismissOnOutsideInteraction = (e) => {
+			if (self.isFocused && !$control[0].contains(e.target) && !$dropdown[0].contains(e.target)) {
+				self.blur();
+			}
+		};
+
+		// Listen before handlers inside a container can stop the event from bubbling.
+		document.addEventListener('pointerdown', dismissOnOutsideInteraction, true);
+		document.addEventListener('focusin', dismissOnOutsideInteraction, true);
+		self.on('destroy', function() {
+			document.removeEventListener('pointerdown', dismissOnOutsideInteraction, true);
+			document.removeEventListener('focusin', dismissOnOutsideInteraction, true);
 		});
 
 		$window.on(['scroll' + eventNS, 'resize' + eventNS].join(' '), function() {
@@ -1552,6 +1560,7 @@ $.extend(Selectize.prototype, {
     // also necessary to reopen a dropdown that has been closed by
     // closeAfterSelect
 		if (!self.isFocused || !self.isOpen) {
+			self.isDropdownDismissed = false;
 			self.focus();
 			e.preventDefault();
 		}
@@ -1696,6 +1705,7 @@ $.extend(Selectize.prototype, {
 				if (self.isOpen) {
 					e.preventDefault();
 					e.stopPropagation();
+					self.isDropdownDismissed = true;
 					self.close();
 				}
 				return;
@@ -1770,6 +1780,7 @@ $.extend(Selectize.prototype, {
 
 		var value = self.$control_input.val() || '';
 		if (self.lastValue !== value) {
+			self.isDropdownDismissed = false;
 			self.lastValue = value;
 			self.onSearchChange(value);
 			self.refreshOptions();
@@ -1816,12 +1827,15 @@ $.extend(Selectize.prototype, {
 		self.isFocused = true;
 		if (self.settings.preload === 'focus') self.onSearchChange('');
 
-		if (!wasFocused) self.trigger('focus');
+		if (!wasFocused) {
+			self.isDropdownDismissed = false;
+			self.trigger('focus');
+		}
 
 		if (!self.$activeItems.length) {
 			self.showInput();
 			self.setActiveItem(null);
-			self.refreshOptions(!!self.settings.openOnFocus);
+			self.refreshOptions(self.settings.openOnFocus && !self.isDropdownDismissed);
 		}
 
 		self.refreshState();
@@ -1956,7 +1970,8 @@ $.extend(Selectize.prototype, {
 			self.loading = Math.max(self.loading - 1, 0);
 			if (results && results.length) {
 				self.addOption(results);
-				self.refreshOptions(self.isFocused && !self.isInputHidden);
+				// A pending request must not reopen a menu dismissed with Escape.
+				self.refreshOptions(self.isFocused && !self.isInputHidden && !self.isDropdownDismissed);
 			}
 			if (!self.loading) {
 				$wrapper.removeClass(self.settings.loadingClass);
@@ -3119,6 +3134,7 @@ $.extend(Selectize.prototype, {
       (self.settings.mode === "multi" && self.isFull())
     )
       return;
+		self.isDropdownDismissed = false;
 		self.focus();
 		self.isOpen = true;
 		self.refreshState();

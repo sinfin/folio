@@ -14,11 +14,13 @@
         ]
 
       - if @file.file_width && @file.file_height
-        figcaption.mt-2.small
+        figcaption.mt-2.small[
+          class="f-c-files-show-preview__figcaption"
+        ]
           = @file.file_width
           | ×
           = @file.file_height
           | px
 
   - elsif @human_type == "video" || @human_type == "audio"
-    = render(Folio::PlayerComponent.new(file: @file))
+    = render(Folio::PlayerComponent.new(file: @file, vertical: player_vertical?))

@@ -29,6 +29,8 @@ module Folio::Thumbnails
   included do
     if should_serialize_thumbnail_sizes?
       serialize :thumbnail_sizes, type: Hash, coder: YAML
+    else
+      attribute :thumbnail_sizes, Folio::Thumbnails::SizesJsonType.new
     end
 
     before_validation :reset_thumbnails
