@@ -1,0 +1,82 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require Folio::Engine.root.join("test/support/dragonfly_datastore_helper")
+
+class Folio::RegenerateThumbWebpJobTest < ActiveJob::TestCase
+  include DragonflyDatastoreHelper
+
+  SIZE = "100x100#"
+
+  test "stores webp under the thumbnail_store_options path_base" do
+    image = create(:folio_file_image)
+    generate_thumbnail(image)
+    path_base = "custom/#{SecureRandom.hex(8)}"
+    image.define_singleton_method(:thumbnail_store_options) { { path_base: } }
+
+    Folio::RegenerateThumbWebpJob.perform_now(image)
+
+    assert_equal "#{path_base}/100x100Hc/test.webp", image.reload.thumbnail_sizes[SIZE][:webp_uid]
+  end
+
+  test "stores webp with private store options and marks the thumbnail private" do
+    image = create(:folio_file_image)
+    generate_thumbnail(image)
+    path_base = "private/#{SecureRandom.hex(8)}"
+    image.define_singleton_method(:thumbnail_store_options) do
+      { path_base:, headers: { "x-amz-acl" => "private" }, private: true }
+    end
+
+    write_options = capture_datastore_write_options do
+      Folio::RegenerateThumbWebpJob.perform_now(image)
+    end
+
+    assert_equal [{ headers: { "x-amz-acl" => "private" }, path: "#{path_base}/100x100Hc/test.webp" }],
+                 write_options
+    assert image.reload.thumbnail_sizes[SIZE][:private]
+  end
+
+  test "stores session attachment webp privately under its path" do
+    attachment = create(:folio_session_attachment_image)
+    generate_thumbnail(attachment)
+
+    write_options = capture_datastore_write_options do
+      Folio::RegenerateThumbWebpJob.perform_now(attachment.reload)
+    end
+
+    assert_equal [{ headers: { "x-amz-acl" => "private" },
+                    path: "session_attachments/#{attachment.hash_id}/100x100Hc/test.webp" }],
+                 write_options
+  end
+
+  test "stores webp next to its thumbnail when thumbnail data has no gravity" do
+    image = create(:folio_file_image, default_gravity: "north")
+    path_base = "custom/#{SecureRandom.hex(8)}"
+    image.define_singleton_method(:thumbnail_store_options) { { path_base: } }
+    generate_thumbnail(image)
+    image.update_column(:thumbnail_sizes, image.reload.thumbnail_sizes.transform_values { |data| data.except(:gravity) })
+
+    Folio::RegenerateThumbWebpJob.perform_now(image)
+
+    data = image.reload.thumbnail_sizes[SIZE]
+    assert_equal "#{path_base}/100x100Hn", File.dirname(data[:webp_uid])
+    assert_equal File.dirname(data[:uid]), File.dirname(data[:webp_uid])
+  end
+
+  test "stores webp without options when the image has no thumbnail_store_options" do
+    image = create(:folio_file_image)
+    generate_thumbnail(image)
+
+    write_options = capture_datastore_write_options do
+      Folio::RegenerateThumbWebpJob.perform_now(image)
+    end
+
+    assert_equal [{}], write_options
+    assert_match(/\.webp\z/, image.reload.thumbnail_sizes[SIZE][:webp_url])
+  end
+
+  private
+    def generate_thumbnail(image)
+      Folio::GenerateThumbnailJob.perform_now(image, SIZE, Folio::Thumbnails::DEFAULT_QUALITY, force: true)
+    end
+end
