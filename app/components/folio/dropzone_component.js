@@ -26,11 +26,13 @@ window.Folio.Stimulus.register('f-dropzone', class extends window.Stimulus.Contr
       fileType: this.fileTypeValue,
       fileHumanType: this.fileHumanTypeValue,
       dontRemoveFileOnSuccess: true,
-      maxFileSize: this.maxFileSizeValue,
+      maxFilesize: this.maxFileSizeValue,
       onStart: () => { this.onCountChange() },
       onSuccess: () => { this.onCountChange() },
       onFailure: (s3Path, message) => {
-        window.alert(`${this.dictValue.upload_failure}\n${message}`)
+        // A failure reported by the server comes without a message,
+        // S3Upload has already shown its errors.
+        if (message) window.alert(`${this.dictValue.upload_failure}\n${message}`)
       },
       dropzoneOptions: {
         ...this.dictValue,
