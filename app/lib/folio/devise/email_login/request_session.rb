@@ -71,16 +71,24 @@ class Folio::Devise::EmailLogin::RequestSession
     end
   end
 
-  # Unknown addresses count attempts in the session so the response matches a real account.
-  # Returns :approved, :invalid or :revoked.
+  # Unknown addresses count attempts in the session and wrong codes against the
+  # daily limit, so the response matches a real account.
+  # Returns :approved, :invalid, :limited or :revoked.
   def verify_code!(code)
     if record = challenge
       record.verify_code!(code:, site:)
     elsif data["anonymous"] && state == "waiting"
+      return :limited if Folio::Devise::EmailLogin::CodeFailureLimit.reached?(site:, email: data["email"])
+
       attempts = data["code_attempts"].to_i + 1
       revoked = attempts >= Folio::Devise::EmailLogin::CODE_ATTEMPTS
       request.session[Folio::Devise::EmailLogin::SESSION_KEY] = data.merge("code_attempts" => attempts, "revoked" => revoked)
-      revoked ? :revoked : :invalid
+      limited = Folio::Devise::EmailLogin::CodeFailureLimit.record!(site:, email: data["email"])
+      if revoked
+        :revoked
+      else
+        limited ? :limited : :invalid
+      end
     else
       :revoked
     end

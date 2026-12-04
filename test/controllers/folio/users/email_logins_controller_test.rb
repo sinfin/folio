@@ -1296,6 +1296,79 @@ class Folio::Users::EmailLoginsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "twenty wrong codes a day stop codes for the address across emails while the link still works" do
+    with_email_login do
+      start_password_login
+      (Folio::Devise::EmailLogin::CODE_FAILURE_LIMIT - 2).times do
+        Folio::Devise::EmailLogin::CodeFailureLimit.record!(site: @site, email: @user.email)
+      end
+      post main_app.verify_code_user_email_login_path(format: :json), params: { email_login_code: delivery_code.succ.last(6) }, as: :json
+      assert_equal I18n.t("folio.users.email_login.code_invalid", count: 4), response.parsed_body["error"]
+
+      travel Folio::Devise::EmailLogin::RESEND_INTERVAL
+      clear_enqueued_jobs
+      post main_app.resend_user_email_login_path
+      token = delivery_token
+      code = Folio::Devise::EmailLogin.code(token)
+      challenge = @user.email_login_challenges.order(:id).last
+
+      post main_app.verify_code_user_email_login_path(format: :json), params: { email_login_code: code.succ.last(6) }, as: :json
+      assert_response :unprocessable_entity
+      assert_equal I18n.t("folio.users.email_login.code_limited"), response.parsed_body["error"]
+      assert_equal "waiting", response.parsed_body.dig("data", "state")
+
+      post main_app.verify_code_user_email_login_path, params: { email_login_code: code }
+      assert_response :unprocessable_entity
+      assert_select "#email-login-code-error", text: I18n.t("folio.users.email_login.code_limited")
+      assert_nil controller.warden.user(:user)
+      assert_nil challenge.reload.approved_at
+      assert_nil challenge.revoked_at
+      assert_equal 1, challenge.code_attempts
+
+      phone = open_session
+      phone.host! @site.env_aware_domain
+      phone.post main_app.prepare_user_email_login_path, params: { email_login_token: token }, as: :json
+      phone.post main_app.approve_user_email_login_path, params: { challenge_id: challenge.id }
+      phone.assert_response :ok
+      post main_app.complete_user_email_login_path
+      assert_response :redirect
+      assert_equal @user, controller.warden.user(:user)
+
+      get main_app.destroy_user_session_path
+      travel Folio::Devise::EmailLogin::CODE_FAILURE_WINDOW
+      clear_enqueued_jobs
+      post main_app.user_email_login_path, params: { user: { email: @user.email } }
+      post main_app.verify_code_user_email_login_path(format: :json), params: { email_login_code: delivery_code }, as: :json
+      assert_response :ok
+      assert_equal @user, controller.warden.user(:user)
+    end
+  end
+
+  test "unknown addresses reach the daily code limit exactly like a real account" do
+    with_email_login do
+      unknown = open_session
+      unknown.host! @site.env_aware_domain
+      unknown.post main_app.user_email_login_path, params: { user: { email: "unknown@example.test" } }
+      post main_app.user_email_login_path, params: { user: { email: @user.email } }
+      [@user.email, "unknown@example.test"].each do |email|
+        (Folio::Devise::EmailLogin::CODE_FAILURE_LIMIT - 1).times do
+          Folio::Devise::EmailLogin::CodeFailureLimit.record!(site: @site, email:)
+        end
+      end
+      wrong = delivery_code.succ.last(6)
+
+      2.times do
+        [self, unknown].each do |browser|
+          browser.post main_app.verify_code_user_email_login_path(format: :json), params: { email_login_code: wrong }, as: :json
+        end
+        assert_equal response.status, unknown.response.status
+        assert_equal response.parsed_body, unknown.response.parsed_body
+        assert_equal I18n.t("folio.users.email_login.code_limited"), response.parsed_body["error"]
+        assert_equal "waiting", response.parsed_body.dig("data", "state")
+      end
+    end
+  end
+
   test "a valid code from a browser without the pending challenge signs nobody in" do
     with_email_login do
       start_password_login

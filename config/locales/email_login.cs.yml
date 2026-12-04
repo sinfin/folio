@@ -64,6 +64,7 @@ cs:
           few: "Kód není správný. Zkontrolujte, že je z posledního e-mailu. Zbývají %{count} pokusy."
           other: "Kód není správný. Zkontrolujte, že je z posledního e-mailu. Zbývá %{count} pokusů."
         code_locked: "Kód byl %{count}× zadán chybně, proto jsme přihlášení zrušili."
+        code_limited: "Kód byl zadán chybně příliš mnohokrát, proto teď nefunguje. Přihlaste se odkazem z e-mailu."
         code_expired: "Platnost kódu vypršela."
         code_unavailable: "Kód už nelze použít."
         code_error: "Kód se nepodařilo ověřit. Zkuste to znovu."

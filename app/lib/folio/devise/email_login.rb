@@ -22,6 +22,8 @@ module Folio::Devise::EmailLogin
   CODE_LENGTH = 6
   CODE_FORMAT = /\A\d{#{CODE_LENGTH}}\z/
   CODE_ATTEMPTS = 5
+  CODE_FAILURE_LIMIT = 20
+  CODE_FAILURE_WINDOW = 24.hours
   SESSION_KEY = "folio.email_login"
   APPROVAL_SESSION_KEY = "folio.email_login_approval"
 

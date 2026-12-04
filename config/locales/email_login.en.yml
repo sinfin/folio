@@ -62,6 +62,7 @@ en:
           one: "The code is incorrect. Check that it is from the latest email. %{count} attempt left."
           other: "The code is incorrect. Check that it is from the latest email. %{count} attempts left."
         code_locked: "The code was entered incorrectly %{count} times, so we cancelled this sign-in."
+        code_limited: "The code was entered incorrectly too many times, so it does not work for now. Sign in with the link in the email."
         code_expired: "The code has expired."
         code_unavailable: "The code can no longer be used."
         code_error: "Could not verify the code. Please try again."

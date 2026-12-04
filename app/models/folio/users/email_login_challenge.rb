@@ -64,7 +64,9 @@ class Folio::Users::EmailLoginChallenge < Folio::ApplicationRecord
   end
 
   # Approves with the emailed code. Every wrong code uses up an attempt and the
-  # last one revokes the challenge, including its link. Returns :approved, :invalid or :revoked.
+  # last one revokes the challenge, including its link. Once the address reaches
+  # the daily limit of wrong codes, no code is checked, but the link keeps working.
+  # Returns :approved, :invalid, :limited or :revoked.
   def verify_code!(code:, site:)
     result = nil
     approved = false
@@ -72,6 +74,8 @@ class Folio::Users::EmailLoginChallenge < Folio::ApplicationRecord
       with_lock do
         if !usable_for?(site)
           result = :revoked
+        elsif Folio::Devise::EmailLogin::CodeFailureLimit.reached?(site:, email: user.email)
+          result = :limited
         elsif code_matches?(code)
           unless approved_at?
             update!(approved_at: Time.current)
@@ -82,7 +86,12 @@ class Folio::Users::EmailLoginChallenge < Folio::ApplicationRecord
           increment(:code_attempts)
           self.revoked_at = Time.current if code_attempts_left.zero?
           save!
-          result = revoked_at? ? :revoked : :invalid
+          limited = Folio::Devise::EmailLogin::CodeFailureLimit.record!(site:, email: user.email)
+          result = if revoked_at?
+            :revoked
+          else
+            limited ? :limited : :invalid
+          end
         end
       end
     end

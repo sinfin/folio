@@ -143,6 +143,9 @@ class Folio::Users::EmailLoginsController < DeviseController
       render_code_verified(Folio::Devise::EmailLogin::CompleteLogin.call(self, trust_browser: pending.trust_browser, via: "code"))
     when :invalid
       render_code_error(I18n.t("folio.users.email_login.code_invalid", count: pending.code_attempts_left))
+    when :limited
+      Folio::Devise::EmailLogin.instrument("code_limited", site_id: pending.site.id)
+      render_code_error(I18n.t("folio.users.email_login.code_limited"))
     else
       render_code_error(code_unavailable_message)
     end
