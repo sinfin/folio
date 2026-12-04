@@ -193,6 +193,11 @@ class Folio::Users::SessionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "create with a non-hash user param" do
+    post main_app.user_session_path, params: { user: "foo" }
+    assert_response(:bad_request)
+  end
+
   test "destroy" do
     sign_in @user
     get main_app.destroy_user_session_path

@@ -21,6 +21,13 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Search queries with characters that `folio_unaccent` turns into an apostrophe or a backslash (e.g. the prime in `12′`, `ʼ`, `ʻ` or the fullwidth `＇`) no longer fail with `PG::SyntaxError: syntax error in tsquery`; pg_search removed apostrophes from the query only before the unaccent function ran on it.
+- Requests with a plain string `user` parameter (e.g. `user=foo`) no longer fail with a 500: `Folio::Current` setup adds the auth site only to a nested `user` hash and the Devise controllers respond with 400 Bad Request.
+- The site settings show "Clear cache" only to those who may clear it. Administrators of the site and superadmins may (`can :clear_cache`); managers saw the button and got an access denied error.
+- Pages cached by `folio_run_unless_cached` render the head meta tags (`charset`, `X-UA-Compatible`, `viewport`) once; the cached head stored the whole output buffer of `layouts/folio/_head`, so the tags before it were repeated.
+- `GET /users/comeback` without a local `to` URL (e.g. from crawlers that drop the query string) redirects to the root page; it failed with `Cannot redirect to nil!`, or with an unsafe redirect error for other hosts.
+- Devise modal is accessible to screen readers: the dialog has `aria-modal="true"` and is labelled by the title of its visible part (sign in or registration), the titles are `h2` headings with the `.h4` look and the close buttons have an accessible name. `folio/modal.js` points `aria-labelledby` to the title of the dialog it opens.
+- React multi-select file pickers (file placements in console forms) load the list of files from their files URL; they requested `undefined` relative to the page, which ended with a 404.
 - Magic links sign in only the browser that requested them. Opening the link in another browser or device neither approves nor revokes the attempt and offers signing in there instead. Waiting pages, request form, the email and the `EMAIL_LOGIN_INSTRUCTION` email template keyword say so; password confirmations still work on any device.
 - Render the magic-link request form with the site layout, entered email and remaining retry delay when delivery is throttled after the pending session is lost.
 - set `Folio::Current.cache_key_base` only after request locale resolution and use a locale-independent cache key for current site lookup
