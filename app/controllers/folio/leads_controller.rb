@@ -45,7 +45,9 @@ class Folio::LeadsController < Folio::ApplicationController
       lead
     end
 
+    # Only a referer from this host; redirecting to any other one raised
+    # ActionController::Redirecting::UnsafeRedirectError.
     def turnstile_failure_redirect_path
-      request.referer
+      url_from(request.referer) || super
     end
 end
