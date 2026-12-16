@@ -21,6 +21,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Console file modal: saving the crop of a cropped thumbnail size ("Upravit ořez") applies it to the other cropped sizes of the same aspect ratio (within 2 %), e.g. the retina size of `1920x620#` (`3840x1240#` or `2880x930#`). The crop offset is relative, so it fits all of them; until now each size kept its own crop and retina screens showed the default one unless editors cropped every size.
 - Leads: a failed captcha redirects back only to a referer from the same host, other referers fall back to the root; a referer from another host raised `UnsafeRedirectError` (500).
 - Search queries with characters that `folio_unaccent` turns into an apostrophe or a backslash (e.g. the prime in `12′`, `ʼ`, `ʻ` or the fullwidth `＇`) no longer fail with `PG::SyntaxError: syntax error in tsquery`; pg_search removed apostrophes from the query only before the unaccent function ran on it.
 - Requests with a plain string `user` parameter (e.g. `user=foo`) no longer fail with a 500: `Folio::Current` setup adds the auth site only to a nested `user` hash and the Devise controllers respond with 400 Bad Request.
