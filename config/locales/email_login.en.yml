@@ -47,6 +47,7 @@ en:
         trust_explanation: "Skip email verification after entering your password until 30 days pass without a successful sign-in in this browser. Turn this off on shared devices."
         resend: "Send another email"
         resend_countdown: "You can send another email in %{seconds} s."
+        resend_countdown_minutes: "You can send another email in %{minutes} min."
         or: "or"
         cancel: "Cancel and return to sign-in"
         invalid_title: "Sign-in link unavailable"

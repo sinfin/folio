@@ -17,7 +17,7 @@
         hidden=!finished?
         data=failure_data
       ]
-        = helpers.folio_icon(:alert, height: 20)
+        = folio_icon(:alert, height: 20)
 
       .f-users-email-login-waiting__panel-text
         p.f-users-email-login-waiting__status[
@@ -28,12 +28,6 @@
           = message
         p.f-users-email-login-waiting__instruction hidden=finished? data=instruction_data
           = instruction
-
-        = submit_tag t('folio.users.email_login.check'),
-                     form: self.class::FORM_ID,
-                     class: 'btn btn-secondary f-users-email-login-waiting__check',
-                     disabled: !waiting?,
-                     data: stimulus_target('check')
 
         button[
           type="button"
@@ -86,6 +80,12 @@
         = label_tag 'email-login-trust-browser', t('folio.users.email_login.trust_browser'), class: 'form-check-label'
         small.d-block.f-users-email-login-waiting__hint = t('folio.users.email_login.trust_explanation')
 
+      / keep below the code submit, the first submit button is the one Enter in the code field presses
+      = submit_tag t('folio.users.email_login.check'),
+                   class: 'btn btn-secondary f-users-email-login-waiting__check',
+                   disabled: !waiting?,
+                   data: stimulus_target('check')
+
     .f-users-email-login-waiting__footer
       p.f-users-email-login-waiting__countdown hidden=!countdown? data=stimulus_target('countdown')
         = countdown_text
@@ -94,6 +94,6 @@
                    formaction: controller.main_app.resend_user_email_login_path,
                    class: 'btn btn-secondary',
                    data: resend_data,
-                   disabled: resend_disabled?,
-                   hidden: resend_disabled?
+                   disabled: resend_unavailable?,
+                   hidden: resend_unavailable?
       = button_to t('folio.users.email_login.cancel'), controller.main_app.user_email_login_path, method: :delete, class: 'btn btn-link f-users-email-login-waiting__cancel'

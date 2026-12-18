@@ -48,6 +48,7 @@ cs:
         trust_explanation: "Po zadání hesla nebude potřeba potvrzení e-mailem, dokud neuplyne 30 dní bez úspěšného přihlášení v tomto prohlížeči. Na sdíleném zařízení tuto volbu vypněte."
         resend: "Poslat e-mail znovu"
         resend_countdown: "E-mail můžete poslat znovu za %{seconds} s."
+        resend_countdown_minutes: "E-mail můžete poslat znovu za %{minutes} min."
         or: "nebo"
         cancel: "Zrušit a vrátit se k přihlášení"
         invalid_title: "Přihlašovací odkaz není dostupný"

@@ -50,7 +50,28 @@ class Folio::Users::EmailLogin::WaitingComponentTest < Folio::ComponentTest
     assert_selector "input[type='submit'][formaction='/users/email_login/resend']:not([disabled])"
   end
 
-  test "manual check and resend outside the form still submit the waiting form" do
+  test "a throttled resend counts down in minutes" do
+    travel_to Time.current do
+      render_inline(Folio::Users::EmailLogin::WaitingComponent.new(email: "user@example.test", state: "waiting",
+                                                                expires_at: 10.minutes.from_now.to_f,
+                                                                resend_at: 897.seconds.from_now.to_f))
+    end
+
+    assert_selector "[data-f-users-email-login-waiting-target='countdown']",
+                    text: I18n.t("folio.users.email_login.resend_countdown_minutes", minutes: 15)
+  end
+
+  test "a consumed attempt that did not sign in this browser is shown as finished" do
+    render_inline(Folio::Users::EmailLogin::WaitingComponent.new(email: "user@example.test", state: "consumed",
+                                                              expires_at: 10.minutes.from_now.to_f,
+                                                              resend_at: 1.minute.ago.to_f))
+
+    assert_selector "[role='status']", text: I18n.t("folio.users.email_login.invalid")
+    assert_selector ".f-users-email-login-waiting__failure .f-ui-icon"
+    assert_selector ".f-users-email-login-waiting__instruction[hidden]", visible: :all
+  end
+
+  test "resend outside the form still submits the waiting form" do
     render_inline(Folio::Users::EmailLogin::WaitingComponent.new(email: "user@example.test", state: "waiting",
                                                               expires_at: 10.minutes.from_now.to_f,
                                                               resend_at: 1.second.ago.to_f))
@@ -58,8 +79,21 @@ class Folio::Users::EmailLogin::WaitingComponentTest < Folio::ComponentTest
     form_id = page.find("form[action='/users/email_login/complete']")[:id]
     assert form_id.present?
     assert_selector "input[type='submit'][form='#{form_id}'][formaction='/users/email_login/resend']"
-    assert_selector "input[type='submit'][form='#{form_id}'][data-f-users-email-login-waiting-target='check']"
+    assert_selector "form##{form_id} input[type='submit'][data-f-users-email-login-waiting-target='check']", visible: :all
     assert_selector "input[type='checkbox'][name='trust_browser']", count: 1
+  end
+
+  test "pressing Enter in the code field submits the code" do
+    render_inline(Folio::Users::EmailLogin::WaitingComponent.new(email: "user@example.test", state: "waiting",
+                                                              expires_at: 10.minutes.from_now.to_f,
+                                                              resend_at: 1.second.ago.to_f))
+
+    # implicit submission clicks the first submit button of the form in document order
+    form_id = page.find("form[action='/users/email_login/complete']")[:id]
+    submits = page.native.css("input[type='submit'], button[type='submit'], button:not([type])").select do |button|
+      button["form"] == form_id || button.ancestors("form").first&.[]("id") == form_id
+    end
+    assert_equal "/users/email_login/verify_code", submits.first["formaction"]
   end
 
   test "progress spinner and continue button wait hidden for the script" do

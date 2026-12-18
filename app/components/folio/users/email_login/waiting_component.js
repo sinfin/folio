@@ -15,6 +15,7 @@ window.Folio.Stimulus.register('f-users-email-login-waiting', class extends wind
     codeFormatMessage: String,
     codeErrorMessage: String,
     countdownMessage: String,
+    countdownMinutesMessage: String,
     stalledAfter: { type: Number, default: 5000 }
   }
 
@@ -26,7 +27,8 @@ window.Folio.Stimulus.register('f-users-email-login-waiting', class extends wind
     this.continueTarget.hidden = true
     this.completedUrl = null
     window.clearTimeout(this.stallTimeout)
-    this.spinnerTarget.hidden = !['waiting', 'approved', 'consumed'].includes(this.stateValue)
+    // A rendered consumed attempt did not sign in this browser; polling still follows it.
+    this.spinnerTarget.hidden = !['waiting', 'approved'].includes(this.stateValue)
     this.tick()
     if (this.stopped) return
     this.clock = window.setInterval(() => this.tick(), 1000)
@@ -87,8 +89,14 @@ window.Folio.Stimulus.register('f-users-email-login-waiting', class extends wind
     this.checkTarget.disabled = !waiting || this.submitting
     this.codeInputTarget.disabled = !waiting || this.submitting
     this.codeSubmitTarget.disabled = !waiting || this.submitting || this.verifyingCode
-    this.countdownTarget.textContent = countingDown ? this.countdownMessageValue.replace('%{seconds}', remaining) : ''
+    this.countdownTarget.textContent = countingDown ? this.countdownText(remaining) : ''
     if (waiting && Date.now() / 1000 >= this.expiresAtValue) this.showFinished('expired')
+  }
+
+  // A throttled resend may wait up to the 15 minute delivery window.
+  countdownText (remaining) {
+    if (remaining > 60) return this.countdownMinutesMessageValue.replace('%{minutes}', Math.ceil(remaining / 60))
+    return this.countdownMessageValue.replace('%{seconds}', remaining)
   }
 
   showFinished (state) {
