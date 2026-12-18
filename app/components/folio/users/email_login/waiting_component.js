@@ -1,5 +1,5 @@
 window.Folio.Stimulus.register('f-users-email-login-waiting', class extends window.Stimulus.Controller {
-  static targets = ['completionForm', 'check', 'status', 'resend', 'countdown', 'trustBrowser', 'spinner', 'continue', 'codeInput', 'codeSubmit', 'codeError']
+  static targets = ['completionForm', 'check', 'status', 'resend', 'countdown', 'trustBrowser', 'spinner', 'failure', 'instruction', 'continue', 'codeInput', 'codeSubmit', 'codeError']
   static values = {
     statusUrl: String,
     trustStorageKey: String,
@@ -14,6 +14,8 @@ window.Folio.Stimulus.register('f-users-email-login-waiting', class extends wind
     codeUrl: String,
     codeFormatMessage: String,
     codeErrorMessage: String,
+    countdownMessage: String,
+    countdownMinutesMessage: String,
     stalledAfter: { type: Number, default: 5000 }
   }
 
@@ -25,7 +27,8 @@ window.Folio.Stimulus.register('f-users-email-login-waiting', class extends wind
     this.continueTarget.hidden = true
     this.completedUrl = null
     window.clearTimeout(this.stallTimeout)
-    this.spinnerTarget.hidden = !['waiting', 'approved', 'consumed'].includes(this.stateValue)
+    // A rendered consumed attempt did not sign in this browser; polling still follows it.
+    this.spinnerTarget.hidden = !['waiting', 'approved'].includes(this.stateValue)
     this.tick()
     if (this.stopped) return
     this.clock = window.setInterval(() => this.tick(), 1000)
@@ -78,21 +81,35 @@ window.Folio.Stimulus.register('f-users-email-login-waiting', class extends wind
   tick () {
     const waiting = ['waiting', 'approved'].includes(this.stateValue)
     const remaining = Math.max(0, Math.ceil(this.resendAtValue - Date.now() / 1000))
-    this.resendTarget.disabled = this.stateValue !== 'waiting' || remaining > 0 || this.submitting
+    const countingDown = this.stateValue === 'waiting' && remaining > 0
+    // The countdown stands in for the resend button until another email may be sent.
+    this.resendTarget.hidden = this.stateValue !== 'waiting' || countingDown
+    this.resendTarget.disabled = this.resendTarget.hidden || this.submitting
+    this.countdownTarget.hidden = !countingDown
     this.checkTarget.disabled = !waiting || this.submitting
     this.codeInputTarget.disabled = !waiting || this.submitting
     this.codeSubmitTarget.disabled = !waiting || this.submitting || this.verifyingCode
-    this.countdownTarget.textContent = remaining > 0 && waiting ? `${remaining} s` : ''
+    this.countdownTarget.textContent = countingDown ? this.countdownText(remaining) : ''
     if (waiting && Date.now() / 1000 >= this.expiresAtValue) this.showFinished('expired')
+  }
+
+  // A throttled resend may wait up to the 15 minute delivery window.
+  countdownText (remaining) {
+    if (remaining > 60) return this.countdownMinutesMessageValue.replace('%{minutes}', Math.ceil(remaining / 60))
+    return this.countdownMessageValue.replace('%{seconds}', remaining)
   }
 
   showFinished (state) {
     this.stateValue = state
     this.statusTarget.textContent = state === 'expired' ? this.expiredMessageValue : this.invalidMessageValue
     this.spinnerTarget.hidden = true
+    this.failureTarget.hidden = false
+    this.instructionTarget.hidden = true
     this.stop()
     this.resendTarget.disabled = true
+    this.resendTarget.hidden = true
     this.countdownTarget.textContent = ''
+    this.countdownTarget.hidden = true
     this.checkTarget.disabled = true
     this.codeInputTarget.disabled = true
     this.codeSubmitTarget.disabled = true
