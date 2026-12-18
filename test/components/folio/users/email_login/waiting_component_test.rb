@@ -12,9 +12,54 @@ class Folio::Users::EmailLogin::WaitingComponentTest < Folio::ComponentTest
     assert_selector "[role='status']", text: I18n.t("folio.users.email_login.waiting")
     assert_selector "form[method='post'][action='/users/email_login/complete']"
     assert_selector "input[type='checkbox'][name='trust_browser'][checked]"
-    assert_selector "input[type='submit'][formaction='/users/email_login/resend']"
+    assert_selector "input[type='submit'][formaction='/users/email_login/resend']", visible: :all
     assert_no_selector "input[type='password']"
-    assert_includes rendered_content, "user@example.test"
+    assert_selector ".f-users-email-login-waiting__sent-to strong", text: "user@example.test"
+  end
+
+  test "status and link instruction share the panel above the code alternative" do
+    render_inline(Folio::Users::EmailLogin::WaitingComponent.new(email: "user@example.test", state: "waiting",
+                                                              expires_at: 10.minutes.from_now.to_f,
+                                                              resend_at: 60.seconds.from_now.to_f, magic_link: true))
+
+    assert_selector ".f-users-email-login-waiting__panel [role='status']", text: I18n.t("folio.users.email_login.waiting")
+    assert_selector ".f-users-email-login-waiting__panel", text: I18n.t("folio.users.email_login.magic_link_instruction")
+    assert_selector ".f-users-email-login-waiting__failure[hidden]", visible: :all
+    assert_selector ".f-users-email-login-waiting__or", text: I18n.t("folio.users.email_login.or")
+    assert_operator rendered_content.index("f-users-email-login-waiting__panel"), :<,
+                    rendered_content.index("email_login_code")
+  end
+
+  test "a countdown replaces the resend button until another email may be sent" do
+    travel_to Time.current do
+      render_inline(Folio::Users::EmailLogin::WaitingComponent.new(email: "user@example.test", state: "waiting",
+                                                                expires_at: 10.minutes.from_now.to_f,
+                                                                resend_at: 57.seconds.from_now.to_f))
+    end
+
+    assert_selector "[data-f-users-email-login-waiting-target='countdown']",
+                    text: I18n.t("folio.users.email_login.resend_countdown", seconds: 57)
+    assert_selector "input[type='submit'][formaction='/users/email_login/resend'][disabled][hidden]", visible: :all
+    assert_no_selector "input[type='submit'][formaction='/users/email_login/resend']"
+
+    render_inline(Folio::Users::EmailLogin::WaitingComponent.new(email: "user@example.test", state: "waiting",
+                                                              expires_at: 10.minutes.from_now.to_f,
+                                                              resend_at: 1.second.ago.to_f))
+
+    assert_no_selector "[data-f-users-email-login-waiting-target='countdown']"
+    assert_selector "input[type='submit'][formaction='/users/email_login/resend']:not([disabled])"
+  end
+
+  test "manual check and resend outside the form still submit the waiting form" do
+    render_inline(Folio::Users::EmailLogin::WaitingComponent.new(email: "user@example.test", state: "waiting",
+                                                              expires_at: 10.minutes.from_now.to_f,
+                                                              resend_at: 1.second.ago.to_f))
+
+    form_id = page.find("form[action='/users/email_login/complete']")[:id]
+    assert form_id.present?
+    assert_selector "input[type='submit'][form='#{form_id}'][formaction='/users/email_login/resend']"
+    assert_selector "input[type='submit'][form='#{form_id}'][data-f-users-email-login-waiting-target='check']"
+    assert_selector "input[type='checkbox'][name='trust_browser']", count: 1
   end
 
   test "progress spinner and continue button wait hidden for the script" do
@@ -79,8 +124,12 @@ class Folio::Users::EmailLogin::WaitingComponentTest < Folio::ComponentTest
                                                               trust_browser: false))
 
     assert_selector "[role='status']", text: I18n.t("folio.users.email_login.expired")
-    assert_selector "input[type='submit'][disabled]", count: 3
+    assert_selector "input[type='submit'][disabled]", count: 2
+    assert_selector "input[type='submit'][formaction='/users/email_login/resend'][disabled][hidden]", visible: :all
+    assert_no_selector "[data-f-users-email-login-waiting-target='countdown']"
     assert_selector "input[name='email_login_code'][disabled]"
     assert_no_selector "input[name='trust_browser'][checked]"
+    assert_selector ".f-users-email-login-waiting__failure .f-ui-icon"
+    assert_selector ".f-users-email-login-waiting__instruction[hidden]", visible: :all
   end
 end

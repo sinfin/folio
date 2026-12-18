@@ -4,6 +4,7 @@ class Folio::Users::EmailLogin::WaitingComponent < Folio::ApplicationComponent
   CODE_INPUT_ID = "email-login-code"
   CODE_ERROR_ID = "email-login-code-error"
   CODE_HINT_ID = "email-login-code-hint"
+  FORM_ID = "email-login-waiting-form"
 
   def initialize(email:, state:, expires_at:, resend_at:, trust_browser: true, magic_link: false, code_error: nil)
     @email = email
@@ -24,8 +25,25 @@ class Folio::Users::EmailLogin::WaitingComponent < Folio::ApplicationComponent
       %w[waiting approved].include?(@state)
     end
 
+    # the script shows the same as finished, a consumed attempt is still completing
+    def finished?
+      %w[waiting approved consumed].exclude?(@state)
+    end
+
     def resend_disabled?
       @state != "waiting" || @resend_at > Time.current.to_f
+    end
+
+    def countdown_seconds
+      (@resend_at - Time.current.to_f).ceil
+    end
+
+    def countdown?
+      @state == "waiting" && countdown_seconds.positive?
+    end
+
+    def countdown_text
+      t("folio.users.email_login.resend_countdown", seconds: countdown_seconds) if countdown?
     end
 
     def data
@@ -40,7 +58,8 @@ class Folio::Users::EmailLogin::WaitingComponent < Folio::ApplicationComponent
                                     connection_error_message: t("folio.users.email_login.connection_error"),
                                     code_url: controller.main_app.verify_code_user_email_login_path(format: :json),
                                     code_format_message: t("folio.users.email_login.code_format"),
-                                    code_error_message: t("folio.users.email_login.code_error") },
+                                    code_error_message: t("folio.users.email_login.code_error"),
+                                    countdown_message: t("folio.users.email_login.resend_countdown", seconds: "%{seconds}") },
                           action: { "visibilitychange@document" => "visibilityChanged",
                                     "pagehide@window" => "stop", "pageshow@window" => "pageShown",
                                     "turbolinks:before-cache@document" => "stop" })
@@ -77,6 +96,14 @@ class Folio::Users::EmailLogin::WaitingComponent < Folio::ApplicationComponent
 
     def spinner_data
       stimulus_target("spinner")
+    end
+
+    def failure_data
+      stimulus_target("failure")
+    end
+
+    def instruction_data
+      stimulus_target("instruction")
     end
 
     def continue_data
