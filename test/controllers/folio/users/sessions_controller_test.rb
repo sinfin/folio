@@ -61,6 +61,79 @@ class Folio::Users::SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to controller.after_sign_in_path_for(@user)
   end
 
+  test "create signs nobody in without a passed Turnstile check" do
+    assert_no_difference("@user.reload.sign_in_count") do
+      with_turnstile(passed: false) do
+        [{}, { "cf-turnstile-response" => "token" }].each do |token|
+          post main_app.user_session_path, params: { user: @params, **token }
+          assert_redirected_to main_app.new_user_session_path
+        end
+      end
+    end
+
+    assert_nil cookies["remember_user_token"].presence
+  end
+
+  test "create does not count a wrong password without a passed Turnstile check" do
+    with_turnstile(passed: false) do
+      post main_app.user_session_path, params: { user: @params.merge(password: "wrong") }
+    end
+
+    assert_equal 0, @user.reload.failed_attempts
+  end
+
+  test "create signs nobody in without a passed reCAPTCHA" do
+    assert_no_difference("@user.reload.sign_in_count") do
+      with_recaptcha(passed: false) do
+        post main_app.user_session_path, params: { user: @params }
+      end
+    end
+
+    assert_redirected_to main_app.new_user_session_path
+  end
+
+  test "create signs in with a passed reCAPTCHA" do
+    assert_difference("@user.reload.sign_in_count", 1) do
+      with_recaptcha(passed: true) do
+        post main_app.user_session_path, params: { user: @params }
+      end
+    end
+  end
+
+  test "create signs in without a token when the host app skips the captcha validation" do
+    assert_difference("@user.reload.sign_in_count", 1) do
+      without_validation(:validate_turnstile) do
+        with_turnstile(passed: false) do
+          post main_app.user_session_path, params: { user: @params }
+        end
+      end
+    end
+
+    assert_redirected_to controller.after_sign_in_path_for(@user)
+  end
+
+  test "ajax create signs nobody in without a passed Turnstile check" do
+    assert_no_difference("@user.reload.sign_in_count") do
+      with_turnstile(passed: false) do
+        post main_app.user_session_path(format: :json), params: { user: @params, "cf-turnstile-response" => "token" }
+      end
+    end
+
+    assert_response(:unprocessable_entity)
+  end
+
+  test "create signs in with a passed Turnstile check, verifying the single-use token once" do
+    assert_difference("@user.reload.sign_in_count", 1) do
+      verification = with_turnstile(passed: true) do
+        post main_app.user_session_path, params: { user: @params, "cf-turnstile-response" => "token" }
+      end
+
+      assert_requested verification, times: 1
+    end
+
+    assert_redirected_to controller.after_sign_in_path_for(@user)
+  end
+
   test "ajax create" do
     post main_app.user_session_path(format: :json), params: { user: @params }
     assert_response(:ok)
@@ -281,4 +354,37 @@ class Folio::Users::SessionsControllerTest < ActionDispatch::IntegrationTest
       assert user.active_for_authentication?
     end
   end
+
+  private
+    def with_turnstile(passed:, &block)
+      request = stub_request(:post, Folio::Captcha::HasTurnstileValidation::CLOUDFLARE_CHALLENGE_URL)
+                .to_return(body: { success: passed }.to_json)
+      with_captcha_env("CLOUDFLARE_TURNSTILE_SITE_KEY", &block)
+      request
+    end
+
+    def with_recaptcha(passed:, &block)
+      Recaptcha::Verify.stub(:skip?, passed) do
+        with_captcha_env("RECAPTCHA_SITE_KEY", &block)
+      end
+    end
+
+    # As a host app does with `skip_before_action` in its subclass.
+    def without_validation(name)
+      base = Folio::Users::SessionsController
+      callbacks = [base, *base.descendants].index_with(&:_process_action_callbacks)
+      base.skip_before_action(name, only: :create)
+      yield
+    ensure
+      callbacks.each { |controller_class, chain| controller_class._process_action_callbacks = chain }
+    end
+
+    # Captcha is off in the test environment.
+    def with_captcha_env(key, &block)
+      previous = ENV[key]
+      ENV[key] = "site-key"
+      Rails.env.stub(:test?, false, &block)
+    ensure
+      ENV[key] = previous
+    end
 end

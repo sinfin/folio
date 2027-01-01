@@ -26,7 +26,6 @@ class Folio::Users::SessionsController < Devise::SessionsController
   end
 
   def new
-    # Superadmin is signed in even if the Turnstile validation fails (order of before_actions)
     sign_out(:user) if current_user
 
     self.resource = resource_class.new(sign_in_params)
@@ -140,6 +139,9 @@ class Folio::Users::SessionsController < Devise::SessionsController
   end
 
   def try_to_authenticate_resource
+    # By now the captcha validations have passed, or the host app skips them.
+    request.env["devise.allow_params_authentication"] = true
+
     warden_exception_or_user = catch :warden do
       self.resource = warden.authenticate!(auth_options)
     end
@@ -172,6 +174,18 @@ class Folio::Users::SessionsController < Devise::SessionsController
   end
 
   private
+    # Once Devise allows it, the first lookup of the current user signs in from
+    # the params. That happens in `set_up_current_from_request`, before the
+    # captcha validations respond, so the captcha has to pass first.
+    def allow_params_authentication!
+      super if captcha_passed?
+    end
+
+    def captcha_passed?
+      (!turnstile_enabled? || turnstile_passed?) &&
+        (!recaptcha_enabled? || recaptcha_passed?)
+    end
+
     # Devise's database strategy assigns `remember_me = false` whenever the
     # form sends no `remember_me` param, so `Folio::User#remember_me`
     # defaulting to "1" never applies to a password sign-in. Remember unless
