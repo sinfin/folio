@@ -18,14 +18,8 @@ module Folio::Captcha::HasTurnstileValidation
       respond_with_turnstile_failure unless turnstile_passed?
     end
 
-    # Cloudflare accepts a token only once, so the result is kept for the request.
     def turnstile_passed?
-      return @turnstile_passed if defined?(@turnstile_passed)
-
-      @turnstile_passed = verify_turnstile(params["cf-turnstile-response"])
-    end
-
-    def verify_turnstile(token)
+      token = params["cf-turnstile-response"]
       return false if token.blank?
 
       uri = URI.parse(CLOUDFLARE_CHALLENGE_URL)

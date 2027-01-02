@@ -12,14 +12,7 @@ module Folio::Captcha::HasRecaptchaValidation
       return unless recaptcha_enabled?
 
       # FIXME: just a quick fix,this should be implemented differently, invalid recaptcha should render model with error
-      respond_with_recaptcha_failure unless recaptcha_passed?
-    end
-
-    # Google accepts a token only once, so the result is kept for the request.
-    def recaptcha_passed?
-      return @recaptcha_passed if defined?(@recaptcha_passed)
-
-      @recaptcha_passed = verify_recaptcha
+      respond_with_recaptcha_failure unless verify_recaptcha
     end
 
     def respond_with_recaptcha_failure
