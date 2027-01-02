@@ -5,11 +5,18 @@ class Folio::Users::SessionsController < Devise::SessionsController
   include Folio::Captcha::HasTurnstileValidation
   include Folio::Captcha::HasRecaptchaValidation
 
+  # The captcha has to be known before Devise allows signing in from the params:
+  # from then on, the first lookup of the current user does so. That happens in
+  # `set_up_current_from_request`. The response to a failed captcha waits for
+  # `respond_with_captcha_failure`, when the site and the locale are set up.
+  prepend_before_action :validate_recaptcha, only: :create
+  prepend_before_action :validate_turnstile, only: :create, if: :turnstile_enabled?
+
   # Must run before `require_no_authentication`, which already authenticates
   # from params through `set_up_current_from_request`.
   prepend_before_action :default_remember_me_param, only: :create
 
-  before_action :validate_recaptcha, only: :create
+  before_action :respond_with_captcha_failure, only: :create
 
   protect_from_forgery prepend: true
 
@@ -26,7 +33,6 @@ class Folio::Users::SessionsController < Devise::SessionsController
   end
 
   def new
-    # Superadmin is signed in even if the Turnstile validation fails (order of before_actions)
     sign_out(:user) if current_user
 
     self.resource = resource_class.new(sign_in_params)
@@ -172,6 +178,34 @@ class Folio::Users::SessionsController < Devise::SessionsController
   end
 
   private
+    def validate_turnstile
+      fail_captcha(:turnstile) unless turnstile_passed?
+    end
+
+    def validate_recaptcha
+      return if @failed_captcha || !recaptcha_enabled?
+
+      fail_captcha(:recaptcha) unless verify_recaptcha
+    end
+
+    # A host app that declares a validation again with `before_action` moves it
+    # behind Devise and the late response, so it has to respond by itself.
+    def fail_captcha(captcha)
+      @failed_captcha = captcha
+      respond_with_captcha_failure if request.env["devise.allow_params_authentication"]
+    end
+
+    def allow_params_authentication!
+      super unless @failed_captcha
+    end
+
+    def respond_with_captcha_failure
+      case @failed_captcha
+      when :turnstile then respond_with_turnstile_failure
+      when :recaptcha then respond_with_recaptcha_failure
+      end
+    end
+
     # Devise's database strategy assigns `remember_me = false` whenever the
     # form sends no `remember_me` param, so `Folio::User#remember_me`
     # defaulting to "1" never applies to a password sign-in. Remember unless

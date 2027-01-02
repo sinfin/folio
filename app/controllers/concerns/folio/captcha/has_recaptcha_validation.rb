@@ -4,8 +4,12 @@ module Folio::Captcha::HasRecaptchaValidation
   extend ActiveSupport::Concern
 
   private
+    def recaptcha_enabled?
+      ENV["RECAPTCHA_SITE_KEY"] && !Rails.env.test?
+    end
+
     def validate_recaptcha
-      return unless ENV["RECAPTCHA_SITE_KEY"] && !Rails.env.test?
+      return unless recaptcha_enabled?
 
       # FIXME: just a quick fix,this should be implemented differently, invalid recaptcha should render model with error
       respond_with_recaptcha_failure unless verify_recaptcha
