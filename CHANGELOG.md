@@ -66,7 +66,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- **Captcha on sign-in**: `Folio::Users::SessionsController` validates Turnstile and reCAPTCHA before Devise reads the credentials, so a failed captcha neither signs in nor counts towards the account lock. `skip_before_action :validate_turnstile` and `:validate_recaptcha` keep working. The response to a failed captcha is sent by the new `respond_with_captcha_failure` callback, at the same point as before.
+- **Captcha on sign-in**: `Folio::Users::SessionsController` validates Turnstile and reCAPTCHA before Devise reads the credentials, so a failed captcha neither signs in nor counts towards the account lock. `skip_before_action :validate_turnstile` and `:validate_recaptcha` keep working. Host apps that declare these validations again in their sessions controller need `prepend_before_action`; to change the response, override `respond_with_turnstile_failure` or `respond_with_recaptcha_failure`, which still run once the site and the locale are set up.
 
 - **ViewComponent 4.21+**: Folio no longer sets `config.view_component.capture_compatibility_patch_enabled`. The option has done nothing since ViewComponent 4.0, and 4.21 raises `ViewComponent::UnknownConfigOptionError` for it at boot, so host apps could not update past 4.20. The bundled `view_component` is now 4.25.0.
 

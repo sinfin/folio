@@ -179,13 +179,20 @@ class Folio::Users::SessionsController < Devise::SessionsController
 
   private
     def validate_turnstile
-      @failed_captcha = :turnstile unless turnstile_passed?
+      fail_captcha(:turnstile) unless turnstile_passed?
     end
 
     def validate_recaptcha
       return if @failed_captcha || !recaptcha_enabled?
 
-      @failed_captcha = :recaptcha unless verify_recaptcha
+      fail_captcha(:recaptcha) unless verify_recaptcha
+    end
+
+    # A host app that declares a validation again with `before_action` moves it
+    # behind Devise and the late response, so it has to respond by itself.
+    def fail_captcha(captcha)
+      @failed_captcha = captcha
+      respond_with_captcha_failure if request.env["devise.allow_params_authentication"]
     end
 
     def allow_params_authentication!

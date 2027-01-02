@@ -36,7 +36,10 @@ class Folio::Users::SessionsControllerCaptchaTest < ActionDispatch::IntegrationT
   end
 
   test "create reports a failed Turnstile check in the language of the site" do
-    with_turnstile(passed: false) { post main_app.user_session_path, params: { user: @params } }
+    # The locale of the previous request stays set in the process.
+    I18n.with_locale(:cs) do
+      with_turnstile(passed: false) { post main_app.user_session_path, params: { user: @params } }
+    end
 
     assert_equal I18n.t("folio.captcha.failure", locale: :en), flash[:alert]
   end
@@ -112,6 +115,15 @@ class Folio::Users::SessionsControllerCaptchaTest < ActionDispatch::IntegrationT
     end
   end
 
+  test "create reports a failed Turnstile check when the host app declares the validation again" do
+    with_host_callbacks(-> { before_action :validate_turnstile, only: :create, if: :turnstile_enabled? }) do
+      with_turnstile(passed: false) { post main_app.user_session_path, params: { user: @params, **TOKEN } }
+    end
+
+    assert_redirected_to main_app.new_user_session_path
+    assert_equal I18n.t("folio.captcha.failure", locale: :en), flash[:alert]
+  end
+
   test "create on another site than the crossdomain one signs in only with a passed Turnstile check" do
     on_other_site_with_crossdomain do
       assert_no_difference("@user.reload.sign_in_count") do
@@ -160,11 +172,15 @@ class Folio::Users::SessionsControllerCaptchaTest < ActionDispatch::IntegrationT
       end
     end
 
-    # As a host app does with `skip_before_action` in its controller.
-    def without_validation(name)
+    def without_validation(name, &block)
+      with_host_callbacks(-> { skip_before_action name, only: :create }, &block)
+    end
+
+    # Callbacks a host app sets in its controller.
+    def with_host_callbacks(declaration)
       host_controller = Dummy::Folio::Users::SessionsController
       callbacks = host_controller._process_action_callbacks
-      host_controller.skip_before_action(name, only: :create)
+      host_controller.class_exec(&declaration)
       yield
     ensure
       host_controller._process_action_callbacks = callbacks
